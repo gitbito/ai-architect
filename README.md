@@ -12,7 +12,7 @@
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
+[![License: Proprietary][license-shield]][license-url]
 
 <!-- PROJECT LOGO -->
 <br />
@@ -182,12 +182,13 @@ If you're running Windows, Windows Subsystem for Linux 2 (WSL2) must be installe
 
 ### **Supported deployment modes**
 
-AI Architect supports two deployment modes. Choose the option that fits your infrastructure:
+AI Architect supports three deployment modes. Choose the option that fits your infrastructure:
 
 | Mode | Use case | Requirements |
 |------|----------|--------------|
 | **Docker (Compose)** | Single-host deployments, evaluation, smaller teams | Docker Engine and Docker Compose. [Install Docker Desktop](https://docs.docker.com/compose/install) — includes both. |
 | **Kubernetes (Helm)** | Production deployments requiring high availability and horizontal scaling | A pre-configured Kubernetes cluster on your infrastructure. For testing in a single laptop or local machine, create a local cluster using KIND (Kubernetes in Docker) — see the [Kubernetes Deployment Guide](https://github.com/gitbito/ai-architect/blob/main/docs/KUBERNETES_DEPLOYMENT.md). |
+| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | A signed Kustomize package from [Releases](https://github.com/gitbito/ai-architect/releases), applied from your own overlay. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md). |
 
 ---
 
@@ -220,6 +221,18 @@ Required for self-managed AI Architect deployments. You configure **one** LLM pr
 - **Local OpenAI-compatible** — Connect AI Architect to your own OpenAI-compatible `/v1` endpoint, such as vLLM, Ollama, LM Studio, LocalAI, TGI, or llama.cpp, so inference stays within your network. Provide the base URL including `/v1` (for example, `https://llm.internal:8000/v1`) and the exact model name served by your endpoint — recommended model: **`claude-haiku-4.5`**. API token is optional; if required, it is sent as a Bearer token, and can be left blank for keyless local servers. The endpoint must be reachable from the AI Architect containers, so provide a resolvable DNS hostname (private-network or VPN-resolvable) rather than `localhost`, `127.0.0.1`, or `0.0.0.0`, which are not reachable from inside the containers.
 
 To use Bito-hosted LLM instead (no LLM keys required from you), contact **[support@bito.ai](mailto:support@bito.ai)** about the [Bito Enterprise Plan](https://bito.ai/pricing/).
+
+### **License (Kustomize deployments)**
+
+A Kustomize install gets its license key in one of three ways, set in the overlay before the first apply:
+
+| Your environment | Setup | Settings |
+|------------------|-------|----------|
+| The cluster reaches Bito | **Online** (default) | Nothing to set. The license is fetched with your Bito API key |
+| No connection to Bito; a [Bito License Server](https://github.com/gitbito/bito-license-kustomize) holds your license | **License server** | `BITO_CONNECTIVITY=offline`, `BITO_LICENSE_SERVER_URL`, `BITO_WORKSPACE_ID` |
+| No connection to Bito and no license server | **Offline key** | `BITO_CONNECTIVITY=offline`, then add the key Bito issues as `bito-license-key` |
+
+> **Note:** The Bito License Server can also serve Bito AI Code Review Agent ([CodeReviewAgent-Kustomize](https://github.com/gitbito/CodeReviewAgent-Kustomize)). Both products must use the same Bito workspace ID. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md) for each setup.
 
 ---
 
@@ -995,5 +1008,5 @@ Feel free to reach out to us via email at: **[support@bito.ai](mailto:support@bi
 [stars-url]: https://github.com/gitbito/ai-architect/stargazers
 [issues-shield]: https://img.shields.io/github/issues/gitbito/ai-architect.svg?style=for-the-badge
 [issues-url]: https://github.com/gitbito/ai-architect/issues
-[license-shield]: https://img.shields.io/github/license/gitbito/ai-architect.svg?style=for-the-badge
-[license-url]: https://github.com/gitbito/ai-architect?tab=MIT-1-ov-file#readme
+[license-shield]: https://img.shields.io/badge/license-proprietary-red.svg?style=for-the-badge
+[license-url]: https://github.com/gitbito/ai-architect/blob/main/LICENSE.md
