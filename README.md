@@ -188,7 +188,7 @@ AI Architect supports three deployment modes. Choose the option that fits your i
 |------|----------|--------------|
 | **Docker (Compose)** | Single-host deployments, evaluation, smaller teams | Docker Engine and Docker Compose. [Install Docker Desktop](https://docs.docker.com/compose/install) — includes both. |
 | **Kubernetes (Helm)** | Production deployments requiring high availability and horizontal scaling | A pre-configured Kubernetes cluster on your infrastructure. For testing in a single laptop or local machine, create a local cluster using KIND (Kubernetes in Docker) — see the [Kubernetes Deployment Guide](https://github.com/gitbito/ai-architect/blob/main/docs/KUBERNETES_DEPLOYMENT.md). |
-| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | A signed Kustomize package from [Releases](https://github.com/gitbito/ai-architect/releases), applied from your own overlay. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md). |
+| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | From release 1.10.22: a Kustomize package from [Releases](https://github.com/gitbito/ai-architect/releases) or Bito's download site, applied from your own overlay. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md). |
 
 ---
 
@@ -231,6 +231,8 @@ A Kustomize install gets its license key in one of three ways, set in the overla
 | The cluster reaches Bito | **Online** (default) | Nothing to set. The license is fetched with your Bito API key |
 | No connection to Bito; a [Bito License Server](https://github.com/gitbito/bito-license-kustomize) holds your license | **License server** | `BITO_CONNECTIVITY=offline`, `BITO_LICENSE_SERVER_URL`, `BITO_WORKSPACE_ID` |
 | No connection to Bito and no license server | **Offline key** | `BITO_CONNECTIVITY=offline`, then add the key Bito issues as `bito-license-key` |
+
+Your Bito workspace ID is under **Advanced settings** after you sign in to [alpha.bito.ai](https://alpha.bito.ai/home/advance-settings).
 
 > **Note:** The Bito License Server can also serve Bito AI Code Review Agent ([CodeReviewAgent-Kustomize](https://github.com/gitbito/CodeReviewAgent-Kustomize)). Both products must use the same Bito workspace ID. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md) for each setup.
 
