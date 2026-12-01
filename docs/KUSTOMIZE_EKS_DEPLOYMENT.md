@@ -75,13 +75,19 @@ Each choice maps to one component in your overlay. Decide these before you start
 > [!NOTE]
 > The Slack AI Assistant and the Task Analyzer plugins ship as their own packages in the platform package's `plugins/` folder, with the Kafka and Redis they share in `plugin-services/`. Install them after the platform: [Install plugins](#install-plugins).
 
-**Components that must not be combined**
+<details>
+
+<summary>Components that must not be combined</summary>
 
 - `irsa`, `pod-identity` and `web-identity`: one only. Each adds the ServiceAccount `bitoarch-bedrock-sa`, so two of them fail the build.
 - `storage-eks` and `storage-eks-static`: one only. With both, the build passes and the last one listed wins.
 - `byo-ingress-community-nginx`, `byo-ingress-f5-nginx` and `byo-ingress-alb`: one only. With both NGINX components, the build passes and the result is wrong; with `byo-ingress-alb` and an NGINX one, the build fails.
 
-**Placeholders used in this guide**
+</details>
+
+<details>
+
+<summary>Placeholders used in this guide</summary>
 
 Replace every placeholder, angle brackets included. The namespace in every example is `ai-architect`.
 
@@ -109,6 +115,8 @@ Replace every placeholder, angle brackets included. The namespace in every examp
 | `<REGISTRY>` | Your container registry, for example `<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com` |
 | `<EFS_ID>` | Your EFS file system id (`fs-...`) |
 | `<AP_DATA>` … `<AP_INSIGHTS>` | The EFS access point id (`fsap-...`) for each volume |
+
+</details>
 
 ## Before you begin
 
@@ -176,9 +184,7 @@ Bito publishes one package per release and node architecture, on its CDN and on 
 
 Pick the architecture of the nodes that run cis-manager and cis-worker.
 
-**From the CDN**
-
-**From GitHub**
+#### From the CDN
 
 Packages are published under `https://kustomize.bito.ai/bito-ai-architect/<VERSION>/`.
 
@@ -186,7 +192,9 @@ Packages are published under `https://kustomize.bito.ai/bito-ai-architect/<VERSI
 curl -fLO https://kustomize.bito.ai/bito-ai-architect/<VERSION>/bito-ai-architect-kustomize-<VERSION>-<ARCH>.tar.gz
 ```
 
-Check the signature (optional)
+<details>
+
+<summary>Check the signature (optional)</summary>
 
 Download the detached signature and verify the package against it:
 
@@ -197,15 +205,25 @@ gpg --verify bito-ai-architect-kustomize-<VERSION>-<ARCH>.tar.gz.asc bito-ai-arc
 
 You need Bito's public signing key for this check. Ask Bito for it.
 
+</details>
+
+**OR**
+
+#### From GitHub
+
 Each release of [gitbito/ai-architect](https://github.com/gitbito/ai-architect/releases) carries the packages as assets, tagged with the version. Take the asset whose name contains `kustomize`; `bito-ai-architect-<VERSION>.tar.gz` is a different installer.
 
 ```bash
 curl -fLO https://github.com/gitbito/ai-architect/releases/download/<VERSION>/bito-ai-architect-kustomize-<VERSION>-<ARCH>.tar.gz
 ```
 
-**Why the architecture matters**
+<details>
+
+<summary>Why the architecture matters</summary>
 
 Wingman, the agent that cis-manager and cis-worker start, is built per architecture. A package for `<ARCH>` pins `ai-architect-manager` and `ai-architect-worker` to nodes labelled `kubernetes.io/arch=<ARCH>`. All other images are multi-architecture, so the other pods run on either.
+
+</details>
 
 > [!NOTE]
 > In release 1.10.22 the arm64 package carries no plugins, so [Install plugins](#install-plugins) applies to the amd64 package only. The plugins come back to arm64 once their images are multi-architecture again.
@@ -218,7 +236,7 @@ Keep the package unchanged in your Git repository. An upgrade then replaces one 
 mkdir -p aiarchitect && tar -xzf bito-ai-architect-kustomize-<VERSION>-<ARCH>.tar.gz -C aiarchitect
 ```
 
-```bash
+```
 aiarchitect/
 ├── bito-ai-architect-kustomize-<VERSION>-<ARCH>/   # the package, never edited
 └── overlays/
@@ -226,7 +244,9 @@ aiarchitect/
         └── kustomization.yaml                      # your overlay (next step)
 ```
 
-**What is in the package**
+<details>
+
+<summary>What is in the package</summary>
 
 | Path | Contents |
 |----|----|
@@ -246,6 +266,8 @@ aiarchitect/
 
 Every object carries the labels `ai-architect.bito.ai/stage` (`infra`, `pre`, `db`, `app`, `post`) and `app.kubernetes.io/version`. Job names include the version, for example `ai-architect-db-migrate-1-10-22`.
 
+</details>
+
 ## Create the overlay
 
 The overlay is the only file you edit. It points at the package, lists your components, and collects the patches from the following steps.
@@ -259,7 +281,7 @@ cp aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/examples/overlays/ek
 
 In the package, the example sits in `examples/overlays/eks-prod/`, so its paths start with `../../../`: three folders up, to the package root. Your copy sits in `aiarchitect/overlays/prod/`, next to the package, so its paths must point into the package folder instead:
 
-```
+```yaml
 # In the copied file
 - ../../../base
 # becomes
@@ -268,7 +290,7 @@ In the package, the example sits in `examples/overlays/eks-prod/`, so its paths 
 
 This command changes every such prefix in the copy (macOS and Linux `sed`):
 
-```
+```bash
 sed -i.bak 's#\.\./\.\./\.\./#../../bito-ai-architect-kustomize-<VERSION>-<ARCH>/#g' aiarchitect/overlays/prod/kustomization.yaml && rm aiarchitect/overlays/prod/kustomization.yaml.bak
 ```
 
@@ -305,9 +327,7 @@ components:
 
 cis-manager and cis-worker run Wingman from the volume `bitoarch-wingman`. The Wingman seed Job `ai-architect-wingman-seed-<release>` fills it in stage `infra`, from one of two sources:
 
-From the package (default)
-
-**From the bundle image**
+#### From the package (default)
 
 Leave `wingman-image` out of `components:`.
 
@@ -315,7 +335,9 @@ The package carries Wingman for its architecture in `wingman/<ARCH>/`. The seed 
 
 **You need:** the right to exec into pods in the namespace (`pods/exec`) for whoever runs `apply-stages.sh`.
 
-**With Argo CD or Flux**
+<details>
+
+<summary>With Argo CD or Flux</summary>
 
 Neither tool streams the copy. After each sync that creates a new seed Job, run this from the package folder:
 
@@ -324,6 +346,12 @@ bash kubectl/seed-wingman.sh ../overlays/prod ai-architect
 ```
 
 It does nothing when the seed Job has already completed. A seed Job that gets no copy within ten minutes fails; delete it and run the command again. The bundle image avoids this step.
+
+</details>
+
+**OR**
+
+#### From the bundle image
 
 Add the component. The seed Job then runs the bundle image `docker.io/bitoai/ai-architect-wingman-bundle`, which holds the same Wingman build, and nothing is streamed. Use it when Argo CD or Flux applies the overlay.
 
@@ -337,13 +365,17 @@ components:
 
 **You need:** the bundle image pullable by the cluster. Its entry in `images.yaml` carries `component: components/wingman-image`; copy it to your registry with the other images ([Container images](#container-images)). One tag holds amd64 and arm64; the seed Job runs on the package's architecture, as cis-manager and cis-worker do.
 
-**Switch the source later**
+<details>
+
+<summary>Switch the source later</summary>
 
 Add or remove the one line. Both sources copy the same Wingman build, so a switch changes nothing already on the volume. It takes effect at the next release, whose seed Job has a new name. To switch within a release, delete its seed Job before you apply:
 
 ```bash
 kubectl -n ai-architect delete job ai-architect-wingman-seed-<release>
 ```
+
+</details>
 
 ### Where your changes go
 
@@ -373,21 +405,13 @@ The pods read one Kubernetes Secret, `bitoarch-secrets`. Pick the setup that mat
 
 ### Add it to your overlay
 
-**Secret by name**
-
-**Secret by ARN or custom name**
-
-**Secret in another account**
-
-**No IAM OIDC provider**
-
-**Create the Secret yourself**
+#### Secret by name
 
 Component `external-secrets` reads the secret `ai-architect/platform` with an IAM role and writes `bitoarch-secrets`.
 
 **You need:** the ARN of the role the operator uses, and the secret's Region.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -415,7 +439,7 @@ patches:
         value: <REGION>
 ```
 
-#### With the bundled MySQL, also add
+##### With the bundled MySQL, also add
 
 Only when `bundled-mysql` is in `components:`. It maps the root password, which the component does not map by default.
 
@@ -437,7 +461,7 @@ patches:
             property: mysql-root-password
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1'
@@ -445,7 +469,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1'
 
 No output means the package's placeholder role and Region are replaced.
 
-**Create the secret**
+<details>
+
+<summary>Create the secret</summary>
 
 The package's script writes the secret document. By default it prepares it for the bundled MySQL; add `--external-db` for your own MySQL server. Run with `--help` for all options.
 
@@ -463,7 +489,11 @@ rm -f platform-secret.json platform-secret.json.backup-*
 
 The keys the secret must hold are listed under [Secret keys](#provide-secrets) at the end of this page.
 
-**Create the IAM role**
+</details>
+
+<details>
+
+<summary>Create the IAM role</summary>
 
 1.  Find the cluster's OIDC issuer. If the cluster has no IAM OIDC provider yet, create one for it.
 
@@ -505,7 +535,11 @@ aws eks describe-cluster --name <CLUSTER> --region <REGION> --query "cluster.ide
 }
 ```
 
-**If the SecretStore is not ready**
+</details>
+
+<details>
+
+<summary>If the SecretStore is not ready</summary>
 
 Without the role, its trust policy or a network path to AWS, the SecretStore never becomes ready, `bitoarch-secrets` is not created, and no pod starts. Check:
 
@@ -517,11 +551,17 @@ Without the role, its trust policy or a network path to AWS, the SecretStore nev
 kubectl -n ai-architect describe secretstore bitoarch-secrets-store
 ```
 
+</details>
+
+**OR**
+
+#### Secret by ARN or custom name
+
 Component `external-secrets` reads your secret, by its name or its full ARN, with an IAM role and writes `bitoarch-secrets`.
 
 **You need:** the ARN of the role the operator uses, the secret's Region, and the secret's name or ARN (`<SECRET_REF>`).
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -574,7 +614,7 @@ replacements:
 
 The `replacements` block writes `<SECRET_REF>` into `remoteRef.key` of every entry of the ExternalSecret. If your overlay already has `patches:`, `configMapGenerator:` or `replacements:`, add these entries to the existing lists.
 
-#### With the bundled MySQL, also add
+##### With the bundled MySQL, also add
 
 Only when `bundled-mysql` is in `components:`. The `replacements` block above also sets this entry's `key`.
 
@@ -596,7 +636,7 @@ patches:
             property: mysql-root-password
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1'
@@ -605,7 +645,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -c 'key: ai-architect/platfor
 
 The first prints nothing, the second prints `0`: every entry reads your secret.
 
-**Create the secret**
+<details>
+
+<summary>Create the secret</summary>
 
 The package's script writes the secret document. By default it prepares it for the bundled MySQL; add `--external-db` for your own MySQL server. Run with `--help` for all options.
 
@@ -627,7 +669,11 @@ To read the ARN of an existing secret:
 aws secretsmanager describe-secret --region <REGION> --secret-id <SECRET_NAME> --query ARN --output text
 ```
 
-**Create the IAM role**
+</details>
+
+<details>
+
+<summary>Create the IAM role</summary>
 
 1.  Find the cluster's OIDC issuer. If the cluster has no IAM OIDC provider yet, create one for it.
 
@@ -669,7 +715,11 @@ aws eks describe-cluster --name <CLUSTER> --region <REGION> --query "cluster.ide
 }
 ```
 
-**Several installs in one AWS account**
+</details>
+
+<details>
+
+<summary>Several installs in one AWS account</summary>
 
 Give each install its own secret, so each has its own `encryption-key`, service keys and database passwords.
 
@@ -677,7 +727,11 @@ Give each install its own secret, so each has its own `encryption-key`, service 
 2.  In each install's overlay, set `<SECRET_REF>` to that install's secret.
 3.  Give each install its own role: the trust policy's subject in that install's namespace, the permission policy limited to that install's secret.
 
-**If the SecretStore is not ready**
+</details>
+
+<details>
+
+<summary>If the SecretStore is not ready</summary>
 
 Without the role, its trust policy or a network path to AWS, the SecretStore never becomes ready, `bitoarch-secrets` is not created, and no pod starts. Check:
 
@@ -690,11 +744,17 @@ Without the role, its trust policy or a network path to AWS, the SecretStore nev
 kubectl -n ai-architect describe secretstore bitoarch-secrets-store
 ```
 
+</details>
+
+**OR**
+
+#### Secret in another account
+
 Component `external-secrets` reads a secret held in another AWS account, `<SECRET_ACCOUNT_ID>`, with an IAM role of the cluster's account. A name only resolves in the role's own account, so the secret is referenced by its full ARN.
 
 **You need:** the ARN of the role the operator uses, the secret's full ARN, and the secret's Region.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -747,7 +807,7 @@ replacements:
 
 If your overlay already has `patches:`, `configMapGenerator:` or `replacements:`, add these entries to the existing lists.
 
-#### With the bundled MySQL, also add
+##### With the bundled MySQL, also add
 
 Only when `bundled-mysql` is in `components:`. The `replacements` block above also sets this entry's `key`.
 
@@ -769,7 +829,7 @@ patches:
             property: mysql-root-password
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1'
@@ -778,7 +838,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -c 'key: ai-architect/platfor
 
 The first prints nothing, the second prints `0`.
 
-**Set up cross-account access**
+<details>
+
+<summary>Set up cross-account access</summary>
 
 1.  In the secret's account, encrypt the secret with a customer-managed KMS key `<KMS_KEY_ARN>`. The default key `aws/secretsmanager` cannot be used from another account.
 2.  Attach a resource policy to the secret that lets your role read it:
@@ -803,7 +865,11 @@ aws secretsmanager put-resource-policy --region <REGION> --secret-id <SECRET_ARN
 
 3.  In the key policy of `<KMS_KEY_ARN>`, allow the same role `kms:Decrypt`.
 
-**Create the secret**
+</details>
+
+<details>
+
+<summary>Create the secret</summary>
 
 The package's script writes the secret document. By default it prepares it for the bundled MySQL; add `--external-db` for your own MySQL server. Run with `--help` for all options.
 
@@ -819,7 +885,11 @@ aws secretsmanager create-secret --region <REGION> --name <SECRET_NAME> --kms-ke
 rm -f platform-secret.json platform-secret.json.backup-*
 ```
 
-**Create the IAM role**
+</details>
+
+<details>
+
+<summary>Create the IAM role</summary>
 
 In the cluster's account `<ACCOUNT_ID>`:
 
@@ -862,13 +932,23 @@ aws eks describe-cluster --name <CLUSTER> --region <REGION> --query "cluster.ide
 }
 ```
 
-**If the SecretStore is not ready**
+</details>
+
+<details>
+
+<summary>If the SecretStore is not ready</summary>
 
 Check, in this order: the role's trust policy (subject `system:serviceaccount:ai-architect:bitoarch-external-secrets`), the role's permission policy, the secret's resource policy, the KMS key policy, and that the SecretStore's Region is the secret's Region.
 
 ```bash
 kubectl -n ai-architect describe secretstore bitoarch-secrets-store
 ```
+
+</details>
+
+**OR**
+
+#### No IAM OIDC provider
 
 Component `external-secrets` reads the secret with the External Secrets Operator's own AWS credentials, for clusters without an IAM OIDC provider, such as EKS Pod Identity only. No role is set on the package's ServiceAccount.
 
@@ -877,7 +957,7 @@ Component `external-secrets` reads the secret with the External Secrets Operator
 > [!IMPORTANT]
 > The operator's own credentials serve every SecretStore in the cluster that has no `auth` block, not only this namespace's.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -914,7 +994,7 @@ patches:
 
 The secret is read as `ai-architect/platform`. For another name or an ARN, also add the `configMapGenerator` and `replacements` blocks of **Secret by ARN or custom name**.
 
-#### With the bundled MySQL, also add
+##### With the bundled MySQL, also add
 
 Only when `bundled-mysql` is in `components:`.
 
@@ -936,7 +1016,7 @@ patches:
             property: mysql-root-password
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|serviceAccountRef'
@@ -944,7 +1024,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|s
 
 No output means the Region is set and the SecretStore uses the operator's own credentials.
 
-**Give the operator access to the secret**
+<details>
+
+<summary>Give the operator access to the secret</summary>
 
 The operator runs in its own namespace, usually `external-secrets`, with its own ServiceAccount. Give that ServiceAccount a role with this permission policy, for example with an EKS Pod Identity association. If the secret uses a customer-managed KMS key, also allow `kms:Decrypt` on that key.
 
@@ -961,7 +1043,11 @@ The operator runs in its own namespace, usually `external-secrets`, with its own
 }
 ```
 
-**Create the secret**
+</details>
+
+<details>
+
+<summary>Create the secret</summary>
 
 The package's script writes the secret document. By default it prepares it for the bundled MySQL; add `--external-db` for your own MySQL server. Run with `--help` for all options.
 
@@ -977,20 +1063,28 @@ aws secretsmanager create-secret --region <REGION> --name ai-architect/platform 
 rm -f platform-secret.json platform-secret.json.backup-*
 ```
 
+</details>
+
+**OR**
+
+#### Create the Secret yourself
+
 No component. You create `bitoarch-secrets` in the namespace with your own tooling, such as Vault, Sealed Secrets or `kubectl`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Nothing. Leave `external-secrets` out of `components:`.
 
 > [!IMPORTANT]
 > Do not put the Secret into the overlay. The validator fails any Secret object that carries data (check V6).
 
-#### Before the first apply
+##### Before the first apply
 
 Create `bitoarch-secrets` in namespace `ai-architect` with every key listed under [Secret keys](#provide-secrets) at the end of this page. The seven keys that may be empty must still exist. With the bundled MySQL, also add `mysql-root-password`.
 
-**Create it with kubectl**
+<details>
+
+<summary>Create it with kubectl</summary>
 
 The package's script writes every key into one JSON file, with random values. By default it prepares it for the bundled MySQL; add `--external-db` for your own MySQL server.
 
@@ -1009,9 +1103,13 @@ rm -f platform-secret.json platform-secret.json.backup-* platform-secret.env
 
 A value that spans several lines, such as a `git-app-private-key`, cannot go through an env file. Leave it empty in the file and add it afterwards with `--from-file`.
 
+</details>
+
 ### Reference
 
-**Secret keys**
+<details>
+
+<summary>Secret keys</summary>
 
 Every key of `bitoarch-secrets` must exist. Seven may be empty: the five Git keys after `git-provider`, `bito-license-key` and `xmcp-sso-tenant-key`.
 
@@ -1040,7 +1138,11 @@ openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n'    # encryption-key
 
 `platform-secret.example.json`, next to the script, shows the document with a placeholder for every value.
 
-**Which pod reads which key**
+</details>
+
+<details>
+
+<summary>Which pod reads which key</summary>
 
 - The database host and port: every service, Temporal, both schema Jobs and the preflight.
 - `mysql-user`, `mysql-password`: config, manager, provider, tracker and worker.
@@ -1053,7 +1155,11 @@ openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n'    # encryption-key
 
 The preflight requires every key to exist and, apart from the seven that may be empty, to hold a value. It refuses a line break in the nine database keys.
 
-**Role ARN and secret ARN**
+</details>
+
+<details>
+
+<summary>Role ARN and secret ARN</summary>
 
 |  | Role ARN | Secret ARN |
 |----|----|----|
@@ -1061,11 +1167,17 @@ The preflight requires every key to exist and, apart from the seven that may be 
 | Example | `arn:aws:iam::<ACCOUNT_ID>:role/<SECRETS_READER_ROLE>` | `arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:ai-architect/platform-AbC123` |
 | Set in | The annotation `eks.amazonaws.com/role-arn` of the ServiceAccount `bitoarch-external-secrets` | `remoteRef.key` of the ExternalSecret `bitoarch-secrets`, through the `replacements` block |
 
-**The optional Secret bitoarch-env-secrets**
+</details>
+
+<details>
+
+<summary>The optional Secret bitoarch-env-secrets</summary>
 
 The six workloads also load a Secret named `bitoarch-env-secrets` whole, when it exists. The package puts no key in it and does not create it.
 
 Use it for a variable your install has to add as a secret: create the Secret yourself, or add your own ExternalSecret for it to your overlay. A key in it replaces the same key of `bitoarch-env-all`. A variable a service already reads from `bitoarch-secrets` keeps that value.
+
+</details>
 
 ## Set up the database
 
@@ -1080,9 +1192,7 @@ The platform needs MySQL with three databases: `code_intelligence`, `temporal` a
 
 ### Add it to your overlay
 
-**Bundled MySQL**
-
-**Existing database**
+#### Bundled MySQL
 
 Component `bundled-mysql` runs MySQL 8.4 in the namespace as `ai-architect-mysql` on port 3306, with a 10Gi `ReadWriteOnce` claim. The image is the official `docker.io/library/mysql:8.4`, run as its `mysql` account (uid and gid 999), not as root. MySQL creates the databases and accounts on the first start of an empty volume.
 
@@ -1090,7 +1200,7 @@ MySQL cannot go back from 8.4 to 8.0 in place, and no release goes back over a n
 
 **You need:** a storage class for the claim: the cluster's default, or `gp3` through `storage-eks` ([Configure storage](#configure-storage)).
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1101,7 +1211,7 @@ components:
 
 If you use `storage-eks`, list `bundled-mysql` before it, so `storage-eks` can set `gp3` on the MySQL claim.
 
-#### With AWS Secrets Manager, also add
+##### With AWS Secrets Manager, also add
 
 Only when `external-secrets` is in `components:`. It maps the root password, which that component does not map by default. Without it, MySQL stays in `CreateContainerConfigError`.
 
@@ -1126,7 +1236,9 @@ patches:
 > [!IMPORTANT]
 > MySQL reads the database values only on the first start of an empty volume. Changing a password in the secret later does not change the account in MySQL, and the services then cannot sign in. Backup and restore are not part of the package.
 
-**Values in your secret**
+<details>
+
+<summary>Values in your secret</summary>
 
 `generate-platform-secret.sh` writes these values by default, with random passwords ([Provide secrets](#provide-secrets)).
 
@@ -1140,18 +1252,26 @@ patches:
 | `mysql-migrate-user` | `root` |
 | `mysql-migrate-password` | The root password |
 
+</details>
+
+**OR**
+
+#### Existing database
+
 No database component. The services find the database through `mysql-host` and `mysql-port` in `bitoarch-secrets`.
 
 **You need:** the three databases and accounts on your server, and their values in your secret.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Nothing. Leave `bundled-mysql` out of `components:`.
 
 > [!IMPORTANT]
 > TLS to the database is not supported in this release: every pod connects without TLS, so the database must accept non-TLS connections from the pods. A parameter group with `require_secure_transport=ON` refuses them.
 
-**Create the databases and accounts**
+<details>
+
+<summary>Create the databases and accounts</summary>
 
 Ask your DBA to run `docs/database-grants.sql` from the package once, as an administrator. Replace each `<placeholder>`, angle brackets included, with a quoted value. Each `<...-host>` is where that account connects from, for example `10.0.%`; with the Amazon VPC CNI, pods use addresses from the VPC subnets.
 
@@ -1161,7 +1281,11 @@ Ask your DBA to run `docs/database-grants.sql` from the package once, as an admi
 | `<mysql-migrate-user>` | `SELECT, INSERT, CREATE, REFERENCES, INDEX, ALTER` on `code_intelligence`; `SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, INDEX, ALTER` on `temporal` and `temporal_visibility` |
 | `<temporal-mysql-user>` | `SELECT, INSERT, UPDATE, DELETE` on `temporal` and `temporal_visibility` |
 
-**Values in your secret**
+</details>
+
+<details>
+
+<summary>Values in your secret</summary>
 
 `generate-platform-secret.sh --external-db` leaves these as `REPLACE_ME` ([Provide secrets](#provide-secrets)).
 
@@ -1174,11 +1298,17 @@ Ask your DBA to run `docs/database-grants.sql` from the package once, as an admi
 | `mysql-migrate-user`, `mysql-migrate-password` | The migration account (not root) |
 | `temporal-mysql-user`, `temporal-mysql-password` | Temporal's account |
 
+</details>
+
 ### Reference
 
-**How the schema is created**
+<details>
+
+<summary>How the schema is created</summary>
 
 In stage `db`, `ai-architect-db-migrate-<release>` applies the platform's SQL files as the migration account and records them in `flyway_schema_history_config` and `flyway_schema_history_manager`. `ai-architect-temporal-schema-<release>` sets up `temporal` and `temporal_visibility`. Both finish before any service starts.
+
+</details>
 
 ## Configure storage
 
@@ -1201,15 +1331,13 @@ The platform keeps its data on two kinds of AWS storage: six shared volume claim
 | The EFS CSI driver creates an access point per claim, through a storage class. | **EFS storage class** |
 | You create the EFS access points yourself and bind each claim to one. | **EFS access points** |
 
-**EFS storage class**
-
-**EFS access points**
+#### EFS storage class
 
 Component `storage-eks` sets the storage class `efs-sc` and `ReadWriteMany` on the six claims. It also sets `gp3` on the bundled MySQL's claim; see **MySQL volume on EBS** below.
 
 **You need:** the Amazon EFS CSI driver (`efs.csi.aws.com`); an EFS file system with a mount target in every availability zone your nodes use, and a security group that allows NFS (TCP 2049) from the nodes; and an EFS storage class, `efs-sc` or one you already have.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1220,7 +1348,7 @@ components:
 
 With the bundled MySQL, list `storage-eks` after `bundled-mysql`; listed before, the MySQL claim keeps the cluster's default class.
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "PersistentVolumeClaim") | .metadata.name + " " + .spec.storageClassName'
@@ -1228,7 +1356,9 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "PersistentVol
 
 The six shared claims show `efs-sc`.
 
-**Create the EFS storage class**
+<details>
+
+<summary>Create the EFS storage class</summary>
 
 The package does not create it. Apply once per cluster:
 
@@ -1254,7 +1384,11 @@ kubectl apply -f storage-class-efs.yaml
 
 The class sets no `reclaimPolicy`, so `Delete` applies; what happens to the access point's directory then depends on the EFS CSI driver's settings. Add `reclaimPolicy: Retain` to keep the data.
 
-**Use an existing EFS storage class**
+</details>
+
+<details>
+
+<summary>Use an existing EFS storage class</summary>
 
 Keep `storage-eks` and point the six claims at your class:
 
@@ -1273,11 +1407,17 @@ patches:
 
 Your class must use the provisioner `efs.csi.aws.com` with `provisioningMode: efs-ap`, and set `uid: "1000"` and `gid: "1000"`. The services run as uid 1000. A class without them gives each access point its own uid, so git refuses the clones and nothing is indexed; the Wingman seed Job and the preflight check P8 stop the install with a message when the owner is wrong. Read your class with `kubectl get storageclass <EFS_CLASS> -o yaml`.
 
+</details>
+
+**OR**
+
+#### EFS access points
+
 Component `storage-eks-static` adds six PersistentVolumes, each bound to one claim and kept on delete (`Retain`).
 
 **You need:** your EFS file system id, `<EFS_ID>`, and six access points on it, one per volume.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1332,7 +1472,7 @@ patches:
         value: <EFS_ID>::<AP_INSIGHTS>
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -nE 'fs-0000|fsap-0000'
@@ -1343,7 +1483,9 @@ No output means every volume points at your access points.
 > [!NOTE]
 > Applying needs permission to create PersistentVolumes. Their names are fixed and cluster-wide, so only one install per cluster can use this component.
 
-**Create the access points**
+<details>
+
+<summary>Create the access points</summary>
 
 Create one access point per volume on `<EFS_ID>`: uid and gid 1000, its own root directory, creation owner 1000:1000 with permissions such as 755. For example, for `bitoarch-data`:
 
@@ -1352,6 +1494,8 @@ aws efs create-access-point --region <REGION> --file-system-id <EFS_ID> --posix-
 ```
 
 Repeat for `wingman`, `backups`, `temp`, `logs` and `insights`. Each command prints the access point's id (`fsap-...`).
+
+</details>
 
 ### MySQL volume on EBS
 
@@ -1362,13 +1506,11 @@ Only with the bundled MySQL (component `bundled-mysql`). MySQL keeps its data on
 | The cluster has no EBS class for it yet, or you want the package's `gp3` class. | **gp3 storage class** |
 | The cluster already has an EBS storage class you want to use. | **Existing EBS class** |
 
-**gp3 storage class**
-
-**Existing EBS class**
+#### gp3 storage class
 
 **You need:** the Amazon EBS CSI driver (`ebs.csi.aws.com`) and a storage class named `gp3`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 With `storage-eks`, nothing: the component sets `gp3` on the claim, as long as it is listed after `bundled-mysql`.
 
@@ -1387,7 +1529,7 @@ patches:
         value: gp3
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "PersistentVolumeClaim" and .metadata.name == "bitoarch-mysql-data") | .spec.storageClassName'
@@ -1395,7 +1537,9 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "PersistentVol
 
 The output is `gp3`.
 
-**Create the gp3 storage class**
+<details>
+
+<summary>Create the gp3 storage class</summary>
 
 The package does not create it. Apply once per cluster:
 
@@ -1424,9 +1568,15 @@ kubectl apply -f storage-class-gp3.yaml
 - `allowVolumeExpansion: true` lets you grow the volume later with `MYSQL_STORAGE_SIZE`.
 - `reclaimPolicy: Retain` keeps the volume, and the database, when the claim is deleted. Without it, `Delete` applies and the data is lost with the claim.
 
+</details>
+
+**OR**
+
+#### Existing EBS class
+
 **You need:** the Amazon EBS CSI driver (`ebs.csi.aws.com`) and your EBS storage class, `<EBS_CLASS>`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 This works with either storage component:
 
@@ -1443,7 +1593,7 @@ patches:
         value: <EBS_CLASS>
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "PersistentVolumeClaim" and .metadata.name == "bitoarch-mysql-data") | .spec.storageClassName'
@@ -1451,7 +1601,9 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "PersistentVol
 
 The output is your class. It should use the provisioner `ebs.csi.aws.com` and `volumeBindingMode: WaitForFirstConsumer`; read it with `kubectl get storageclass <EBS_CLASS> -o yaml`.
 
-**Install the EBS CSI driver**
+<details>
+
+<summary>Install the EBS CSI driver</summary>
 
 Install the Amazon EBS CSI driver add-on with an IAM role that has the AWS managed policy `AmazonEBSCSIDriverPolicy`. The role trusts the driver's service account, `kube-system:ebs-csi-controller-sa`, through the cluster's IAM OIDC provider or an EKS Pod Identity association.
 
@@ -1462,16 +1614,24 @@ kubectl get csidriver ebs.csi.aws.com
 
 The second command shows the driver once the add-on is active.
 
-**How the MySQL volume behaves**
+</details>
+
+<details>
+
+<summary>How the MySQL volume behaves</summary>
 
 - An EBS volume lives in one availability zone. After the first start, the MySQL pod runs only on nodes in that zone; keep at least one node there, or MySQL stays `Pending`.
 - MySQL runs as uid and gid 999, and the volume takes the pod's group (`fsGroup: 999`), as EBS volumes do.
 - The size is `MYSQL_STORAGE_SIZE` of the entry `bitoarch-resources`, 10Gi by default. It can grow later only when the class allows volume expansion.
 - The MySQL Deployment stops the old pod before it starts a new one, because one volume serves one pod.
 
+</details>
+
 ### Optional changes
 
-**Larger claims**
+<details>
+
+<summary>Larger claims</summary>
 
 Default sizes: `bitoarch-data` 20Gi, `bitoarch-backups` 10Gi, `bitoarch-mysql-data` 10Gi, the others 5Gi. Set a larger one before the first apply, in the entry `bitoarch-resources` ([Resources](#resources)):
 
@@ -1487,6 +1647,8 @@ configMapGenerator:
 ```
 
 After the first apply a claim can only grow, and only when its storage class allows volume expansion. With `storage-eks-static` the same line sets the volume's capacity.
+
+</details>
 
 ## Configure ingress
 
@@ -1504,17 +1666,13 @@ The base has no Ingress; the ingress component adds two: `ai-architect-ingress` 
 
 ### Add it to your overlay
 
-**Community ingress-nginx**
-
-**F5 NGINX Ingress Controller**
-
-**AWS Application Load Balancer**
+#### Community ingress-nginx
 
 Component `byo-ingress-community-nginx`.
 
 **You need:** your host name, `<YOUR_HOST>`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1541,7 +1699,7 @@ patches:
         value: <YOUR_HOST>
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'example\.com'
@@ -1549,21 +1707,33 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n 'example\.com'
 
 No output means your host is set everywhere.
 
-**Controller, DNS and certificate**
+<details>
+
+<summary>Controller, DNS and certificate</summary>
 
 1.  The community ingress-nginx controller and an IngressClass named `nginx`.
 2.  A DNS record for `<YOUR_HOST>` that points at the controller's load balancer.
 3.  The TLS Secret `ai-architect-mcp-tls` in the namespace, with a certificate for your host (for example from cert-manager). The package does not create it.
 
-TLS ends at a load balancer in front of the controller
+</details>
+
+<details>
+
+<summary>TLS ends at a load balancer in front of the controller</summary>
 
 Turn on the controller's `use-forwarded-headers` setting. Without it, redirects can loop and the provider builds `http` sign-in addresses.
+
+</details>
+
+**OR**
+
+#### F5 NGINX Ingress Controller
 
 Component `byo-ingress-f5-nginx`. It adds a third Ingress, `ai-architect-f5-master`, which holds the host and the TLS entry; the other two become its minions.
 
 **You need:** your host name, `<YOUR_HOST>`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1592,7 +1762,7 @@ patches:
 
 With `ordering-argocd`, list this component before it in `components:`.
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'example\.com'
@@ -1600,19 +1770,35 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n 'example\.com'
 
 No output means your host is set everywhere.
 
-**Controller, DNS and certificate**
+<details>
+
+<summary>Controller, DNS and certificate</summary>
 
 1.  F5's NGINX Ingress Controller and an IngressClass named `nginx` that it serves. F5's Helm chart creates one with that name by default.
 2.  A DNS record for `<YOUR_HOST>` that points at the controller's load balancer. Keep one host: an Ingress with more than one host cannot be part of a mergeable set.
 3.  The TLS Secret `ai-architect-mcp-tls` in the namespace, with a certificate for your host (for example from cert-manager). The package does not create it.
 
-TLS ends at a load balancer in front of the controller
+</details>
+
+<details>
+
+<summary>TLS ends at a load balancer in front of the controller</summary>
 
 Set `nginx.org/redirect-to-https` on `ai-architect-f5-master` or `redirect-to-https` in the controller's ConfigMap, and turn on `use-forwarded-headers` there. A minion cannot carry the redirect annotations. Without these, redirects can loop and the provider builds `http` sign-in addresses.
 
-**Do not combine with**
+</details>
+
+<details>
+
+<summary>Do not combine with</summary>
 
 `byo-ingress-community-nginx`. The validator refuses the combination (check V9).
+
+</details>
+
+**OR**
+
+#### AWS Application Load Balancer
 
 Component `byo-ingress-alb` exposes the platform through one Application Load Balancer, managed by the AWS Load Balancer Controller. Use it on EKS when the cluster has no NGINX ingress controller.
 
@@ -1629,13 +1815,11 @@ TLS ends at the load balancer with your ACM certificate, and HTTP is redirected 
 - Your host name, `<YOUR_HOST>`.
 - An ACM certificate for that host, `<CERTIFICATE_ARN>`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Pick who reaches the load balancer. Both examples set the host and the certificate on both Ingresses; the annotations that shape the load balancer must be the same on both, or the controller refuses the group.
 
-**Internal**
-
-**Internet-facing**
+###### Internal
 
 Reachable only from inside the VPC and networks connected to it. This is the package's default scheme. The controller places it in subnets tagged `kubernetes.io/role/internal-elb`.
 
@@ -1657,6 +1841,10 @@ patches:
         path: /metadata/annotations/alb.ingress.kubernetes.io~1certificate-arn
         value: <CERTIFICATE_ARN>
 ```
+
+**OR**
+
+###### Internet-facing
 
 Reachable from the internet. The controller places it in subnets tagged `kubernetes.io/role/elb`. Limit the source addresses, as here, unless the platform must be open to everyone.
 
@@ -1685,11 +1873,13 @@ patches:
         value: 203.0.113.0/24,198.51.100.0/24
 ```
 
-#### More examples
+##### More examples
 
 Each block is one more patch in the same `patches:` list. In a JSON patch path, `~1` stands for the `/` in an annotation name.
 
-**HTTP only, without a certificate**
+<details>
+
+<summary>HTTP only, without a certificate</summary>
 
 For a test install on a private network. Requests and tokens travel unencrypted.
 
@@ -1711,7 +1901,11 @@ patches:
         value: '[{"HTTP": 80}]'
 ```
 
-**Use another load balancer group**
+</details>
+
+<details>
+
+<summary>Use another load balancer group</summary>
 
 Every Ingress of a group shares one load balancer and can add rules to it. Give the install a group of its own, or name an existing group to share its load balancer.
 
@@ -1729,7 +1923,11 @@ patches:
         value: <GROUP_NAME>
 ```
 
-**Name the subnets**
+</details>
+
+<details>
+
+<summary>Name the subnets</summary>
 
 In place of the subnet tags:
 
@@ -1747,7 +1945,11 @@ patches:
         value: subnet-0aaa1111,subnet-0bbb2222
 ```
 
-**Allow only some source addresses**
+</details>
+
+<details>
+
+<summary>Allow only some source addresses</summary>
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1763,7 +1965,11 @@ patches:
         value: 10.0.0.0/8,192.168.0.0/16
 ```
 
-**Tag the load balancer**
+</details>
+
+<details>
+
+<summary>Tag the load balancer</summary>
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1779,7 +1985,11 @@ patches:
         value: Environment=prod,Team=platform
 ```
 
-**Change the idle timeout**
+</details>
+
+<details>
+
+<summary>Change the idle timeout</summary>
 
 The package sets one hour, so MCP clients can keep a stream open while a tool works. A shorter timeout can cut long MCP calls.
 
@@ -1797,7 +2007,11 @@ patches:
         value: idle_timeout.timeout_seconds=1800
 ```
 
-**Remove a path**
+</details>
+
+<details>
+
+<summary>Remove a path</summary>
 
 `ai-architect-ingress` holds the admin paths in this order: 0 `/api/provider`, 1 `/api/manager`, 2 `/api/config`, 3 `/api/tracker`. This patch removes `/api/tracker`; to remove several, remove the highest index first.
 
@@ -1815,7 +2029,9 @@ patches:
 
 To keep every admin path off the load balancer, see **Keep the admin APIs off the ingress** under Optional changes.
 
-#### Check the build
+</details>
+
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -nE 'example\.com|111122223333'
@@ -1823,14 +2039,20 @@ kubectl kustomize aiarchitect/overlays/prod | grep -nE 'example\.com|11112222333
 
 No output means your host and certificate are set on both Ingresses.
 
-**Controller, subnets, certificate and DNS**
+<details>
+
+<summary>Controller, subnets, certificate and DNS</summary>
 
 1.  The AWS Load Balancer Controller, installed before the first apply, at a release that supports `transforms` (v3.0.0 does), and an IngressClass named `alb` that it serves. To use another class name, patch `ingressClassName` on both Ingresses.
 2.  Subnets the controller can find: tagged `kubernetes.io/role/internal-elb` for `internal`, or `kubernetes.io/role/elb` for `internet-facing`, or named with `alb.ingress.kubernetes.io/subnets` on both Ingresses.
 3.  An ACM certificate for `<YOUR_HOST>`. Without a valid certificate the controller cannot create the HTTPS listener.
 4.  After the apply, a DNS record for `<YOUR_HOST>` that points at the load balancer's address, shown by `kubectl -n ai-architect get ingress ai-architect-ingress`.
 
-**How it works**
+</details>
+
+<details>
+
+<summary>How it works</summary>
 
 - The component adds two Ingresses of class `alb`, `ai-architect-ingress` and `ai-architect-mcp-ingress`. Both join one load balancer through the group `ai-architect`.
 - The services serve at their root. Each `/api/<service>` path is a `Prefix`, and the controller's URL rewrite (`alb.ingress.kubernetes.io/transforms.<service>`) removes the prefix: `/api/config/health` reaches cis-config as `/health`. `/mcp` goes to the provider unchanged.
@@ -1838,16 +2060,26 @@ No output means your host and certificate are set on both Ingresses.
 - The load balancer checks each service's `/health` on the pod's IP and port (`target-type: ip`). No TLS Secret is needed in the namespace.
 - Tested on EKS with the AWS Load Balancer Controller v3.0.0, over HTTP on port 80: the four `/api/<service>/health` paths answered `200`, `/mcp` reached the provider, and other paths and hosts got the load balancer's `404`. HTTPS with a certificate has not been tested yet.
 
-**Things to know**
+</details>
+
+<details>
+
+<summary>Things to know</summary>
 
 - No other Ingress in the cluster may use the group name `ai-architect`: every Ingress of a group shares its load balancer and can add rules to it.
 - Changing the scheme later makes the controller create a new load balancer with a new address.
 - If you stop using this component and apply with plain `kubectl`, delete the two Ingresses yourself: `kubectl apply` removes nothing. The controller deletes the load balancer when the last Ingress of the group is gone.
 - The plugins have no ALB ingress component, so their routes cannot go on this load balancer ([Install plugins](#install-plugins)).
 
-**Do not combine with**
+</details>
+
+<details>
+
+<summary>Do not combine with</summary>
 
 An NGINX ingress component. Both add Ingresses with the same names, so the overlay does not build; the validator reports it under check V1.
+
+</details>
 
 ### MCP sign-in paths
 
@@ -1855,7 +2087,9 @@ An NGINX ingress component. Both add Ingresses with the same names, so the overl
 
 ### Optional changes
 
-**Keep the admin APIs off the ingress**
+<details>
+
+<summary>Keep the admin APIs off the ingress</summary>
 
 Delete `ai-architect-ingress` in your overlay. You then reach cis-config by port-forward ([Configure the platform](#configure-the-platform)).
 
@@ -1873,6 +2107,8 @@ patches:
       metadata:
         name: ai-architect-ingress
 ```
+
+</details>
 
 ## Grant Bedrock access
 
@@ -1893,17 +2129,13 @@ Each component adds the ServiceAccount `bitoarch-bedrock-sa` and moves `ai-archi
 
 ### Add it to your overlay
 
-**IRSA**
-
-**EKS Pod Identity**
-
-**Without the EKS webhook**
+#### IRSA
 
 Component `irsa`. The EKS webhook turns the ServiceAccount's annotation into credentials.
 
 **You need:** the ARN of the role for Bedrock.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1922,7 +2154,7 @@ patches:
         value: arn:aws:iam::<ACCOUNT_ID>:role/<BEDROCK_ROLE>
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'role/ai-architect-bedrock'
@@ -1930,7 +2162,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n 'role/ai-architect-bedrock
 
 No output means the package's placeholder role is replaced.
 
-**Create the IAM role**
+<details>
+
+<summary>Create the IAM role</summary>
 
 1.  The cluster needs an IAM OIDC provider; [Provide secrets](#provide-secrets) shows how to find the issuer.
 2.  Create `<BEDROCK_ROLE>` with this trust policy:
@@ -1972,11 +2206,17 @@ No output means the package's placeholder role is replaced.
 
 Without the OIDC provider or the trust policy, the pods start but get no role.
 
+</details>
+
+**OR**
+
+#### EKS Pod Identity
+
 Component `pod-identity`. An EKS Pod Identity association links the role to the ServiceAccount, so nothing in the overlay names the role.
 
 **You need:** the EKS Pod Identity Agent add-on, and an association for `bitoarch-bedrock-sa` before the first apply.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -1987,7 +2227,9 @@ components:
 
 No patch is needed.
 
-**Create the IAM role and the association**
+<details>
+
+<summary>Create the IAM role and the association</summary>
 
 1.  Create `<BEDROCK_ROLE>` with this trust policy. A trust policy for an OIDC provider does not work here.
 
@@ -2030,11 +2272,17 @@ aws eks create-pod-identity-association --region <REGION> --cluster-name <CLUSTE
 
 If egress is restricted, the two pods must reach the Pod Identity Agent at `169.254.170.23` port 80. Without the add-on, the association or the trust policy, the pods get no role.
 
+</details>
+
+**OR**
+
+#### Without the EKS webhook
+
 Component `web-identity`. It mounts a projected token (audience `sts.amazonaws.com`, valid one hour) at `/var/run/secrets/aws/token` and sets the role and Region as variables in the `manager` and `worker` containers. It does not depend on the webhook, so it also works on EKS.
 
 **You need:** the ARN of the role for Bedrock, and the Region Bedrock is configured for.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Patch both Deployments. A patch on one leaves the other on the placeholder role, and that pod cannot use the role.
 
@@ -2085,7 +2333,7 @@ patches:
                     value: <REGION>
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -nE 'role/ai-architect-bedrock|us-east-1'
@@ -2093,7 +2341,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -nE 'role/ai-architect-bedroc
 
 No output means both Deployments use your role and Region. If your Region is `us-east-1`, read the matching lines instead.
 
-**Publish the issuer and create the IAM role**
+<details>
+
+<summary>Publish the issuer and create the IAM role</summary>
 
 1.  AWS STS reads the issuer's discovery document and keys over the public internet. On kind and MicroK8s the default issuer is cluster-internal; change it and publish the documents as your distribution's documentation describes. Then create an IAM OIDC provider for that issuer with `sts.amazonaws.com` in its audience list.
 2.  Create `<BEDROCK_ROLE>` with this trust policy, with `<OIDC_PROVIDER>` set to your issuer without `https://`:
@@ -2133,7 +2383,11 @@ No output means both Deployments use your role and Region. If your Region is `us
 }
 ```
 
-**The five variables the component sets**
+</details>
+
+<details>
+
+<summary>The five variables the component sets</summary>
 
 | Variable | Default |
 |----|----|
@@ -2143,13 +2397,19 @@ No output means both Deployments use your role and Region. If your Region is `us
 | `AWS_STS_REGIONAL_ENDPOINTS` | `regional` |
 | `AWS_EC2_METADATA_DISABLED` | `true` |
 
+</details>
+
 ### Reference
 
-**Notes on the role**
+<details>
+
+<summary>Notes on the role</summary>
 
 - A cross-Region inference profile may also need the foundation models of the other Regions.
 - Anyone who can exec into the two pods, run a pod as `bitoarch-bedrock-sa`, or create a token for it can use the role. Keep the role to model invocation.
 - If you add an image pull secret to `bitoarch-sa`, add it to `bitoarch-bedrock-sa` too ([Container images](#container-images)).
+
+</details>
 
 ## Configuration settings
 
@@ -2176,39 +2436,39 @@ configMapGenerator:
 
 ### Areas
 
-**License**
+License
 
 Online, through a license server, or with an offline key.
 
-**Console**
+Console
 
 How the AI Architect Console is reached, or turned off.
 
-**Resources**
+Resources
 
 CPU and memory requests, the worker's memory limit, volume sizes.
 
-**Concurrency**
+Concurrency
 
 Indexing and LLM activities that run at once.
 
-**Node memory**
+Node memory
 
 Heap of the Node.js indexer in cis-worker.
 
-**SSO**
+SSO
 
 Single sign-on for MCP clients.
 
-**Indexing**
+Indexing
 
 Schedule, repository size and branches.
 
-**Proxy**
+Proxy
 
 Outbound HTTPS through a proxy.
 
-**Logging**
+Logging
 
 Log level of the services and the indexer.
 
@@ -2222,7 +2482,9 @@ The output is your value.
 
 ### Reference
 
-**Find the valid keys**
+<details>
+
+<summary>Find the valid keys</summary>
 
 | Source | What it lists |
 |----|----|
@@ -2230,7 +2492,11 @@ The output is your value.
 | `contract.yaml`, list `configKeys.known` | Every key this release knows. The validator warns about any other key (check V5). |
 | `UPGRADE-NOTES.md` | Keys added, removed or renamed since the previous release. |
 
-**Settings that `literals` does not reach**
+</details>
+
+<details>
+
+<summary>Settings that `literals` does not reach</summary>
 
 | You want to change | Why `literals` does not work | Do this instead |
 |----|----|----|
@@ -2239,11 +2505,17 @@ The output is your value.
 | `TEMPORAL_NAMESPACE`, `TEMPORAL_WORKER_*` | The Temporal post-deploy Job carries its own copies. | Keep the package's values |
 | Image registry | Images are set in the pod specs. | An `images:` entry ([Container images](#container-images)) |
 
-**Read a value from a running pod**
+</details>
+
+<details>
+
+<summary>Read a value from a running pod</summary>
 
 ```bash
 kubectl -n ai-architect exec deploy/ai-architect-manager -- printenv LOG_LEVEL
 ```
+
+</details>
 
 ## License
 
@@ -2259,25 +2531,25 @@ The license key comes from Bito, from your license server, or from an offline ke
 
 ### Add it to your overlay
 
-**Online**
-
-**License server**
-
-**Offline key**
+#### Online
 
 cis-config fetches the license key from Bito with the Bito API key at its first start, and keeps it in the database.
 
 **You need:** `bito-api-key` in your secret, and HTTPS egress from the `ai-architect-config` pod to Bito.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Nothing. This is the package's setting.
+
+**OR**
+
+#### License server
 
 cis-config fetches the license key from your license server at its first start, and keeps it in the database. No connection to Bito is made.
 
 **You need:** the license server's address `<LICENSE_SERVER_URL>` (`http://` or `https://`), reachable from the `ai-architect-config` pod; your Bito workspace ID, `<WORKSPACE_ID>` (sign in to [alpha.bito.ai](https://alpha.bito.ai/home/advance-settings), **Advanced settings**); a license for that workspace on the license server; `bito-api-key` in your secret and `bito-license-key` empty.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -2293,7 +2565,7 @@ configMapGenerator:
 
 Keep `BITO_WORKSPACE_ID` set for the life of the install: an install that never reaches Bito cannot learn it.
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'BITO_(CONNECTIVITY|LICENSE_SERVER_URL|WORKSPACE_ID):'
@@ -2301,11 +2573,15 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'BITO_(CONNECTIVITY|LIC
 
 Each key shows your value.
 
+**OR**
+
+#### Offline key
+
 The install starts without a license. Once it runs, send Bito the install's `workspace_id` and `install_id`, then add the key Bito issues to your secret as `bito-license-key`; cis-config, cis-manager and cis-worker read it as `BITO_LICENSE_KEY`. The steps are under **Install the license key** in [Configure the platform](#configure-the-platform).
 
 **You need:** `bito-api-key` in your secret.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -2317,7 +2593,7 @@ configMapGenerator:
       - BITO_CONNECTIVITY=offline
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'BITO_CONNECTIVITY:'
@@ -2327,7 +2603,9 @@ The value is `offline`.
 
 ### Optional changes
 
-**Fetch a changed license once a day**
+<details>
+
+<summary>Fetch a changed license once a day</summary>
 
 With **Online** or **License server**, the key is fetched only at the first start and on request. To also fetch it with the daily license check, while the install is registered:
 
@@ -2341,7 +2619,11 @@ configMapGenerator:
       - BITO_LICENSE_AUTO_REFRESH=true
 ```
 
-**Glossary**
+</details>
+
+<details>
+
+<summary>Glossary</summary>
 
 `BITO_CONNECTIVITY`
 
@@ -2439,6 +2721,8 @@ cis-config, cis-manager and cis-worker
 
 No property matches.
 
+</details>
+
 ## Console
 
 The AI Architect Console is cis-config's web interface at `/ui`, and the package turns it on. Pick how it is reached and add its block to your overlay's `kustomization.yaml`.
@@ -2453,23 +2737,23 @@ The AI Architect Console is cis-config's web interface at `/ui`, and the package
 
 ### Add it to your overlay
 
-**Port-forward**
-
-**Ingress**
-
-**Disabled**
+#### Port-forward
 
 The console answers only direct requests, such as a port-forward to `ai-architect-config`: run `kubectl -n ai-architect port-forward --address 127.0.0.1 svc/ai-architect-config 8081:8081` and open `http://localhost:8081/ui/`. The first visit asks once for the Bito API key and creates the console account.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Nothing. This is the package's setting.
+
+**OR**
+
+#### Ingress
 
 The console also answers requests that come through the ingress, at `https://<YOUR_HOST>/api/config/ui/`.
 
 **You need:** an ingress component ([Configure ingress](#configure-ingress)).
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -2481,7 +2765,7 @@ configMapGenerator:
       - CIS_CONFIG_UI_ALLOW_PROXIED=true
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'CIS_CONFIG_UI_ALLOW_PROXIED:'
@@ -2492,9 +2776,13 @@ The value is `"true"`.
 > [!IMPORTANT]
 > Anyone who reaches the host reaches the sign-in page. Keep the load balancer internal, or restrict who reaches it.
 
+**OR**
+
+#### Disabled
+
 cis-config serves no console; its REST API stays.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -2506,7 +2794,7 @@ configMapGenerator:
       - CIS_CONFIG_UI_ENABLED=false
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'CIS_CONFIG_UI_ENABLED:'
@@ -2514,7 +2802,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n 'CIS_CONFIG_UI_ENABLED:'
 
 The value is `"false"`.
 
-**Glossary**
+<details>
+
+<summary>Glossary</summary>
 
 `CIS_CONFIG_UI_ENABLED`
 
@@ -2557,6 +2847,8 @@ cis-config
 **Set it:** only when the console must be reachable through the ingress.
 
 No property matches.
+
+</details>
 
 ## Resources
 
@@ -2615,9 +2907,7 @@ At the defaults, all requests together come to 4 CPU and 4.5Gi, or 4.5 CPU and 5
 
 ### Add it to your overlay
 
-**Larger volumes**
-
-**Higher memory and limits**
+#### Larger volumes
 
 Every volume claim larger, for many repositories, long histories and the bundled MySQL:
 
@@ -2638,6 +2928,10 @@ configMapGenerator:
 ```
 
 Set sizes before the first apply when you can. A claim can only grow later, and only when its storage class allows volume expansion (`allowVolumeExpansion: true`). With `storage-eks-static`, the same lines also set each volume's capacity.
+
+**OR**
+
+#### Higher memory and limits
 
 More memory for cis-worker and its indexer, and limits on cis-provider (the MCP endpoint) and the bundled MySQL:
 
@@ -2695,7 +2989,9 @@ Each workload, claim and the heap show your values.
 
 ### Reference
 
-**Value rules**
+<details>
+
+<summary>Value rules</summary>
 
 - Each value is a Kubernetes quantity: `500m` or `2` for CPU, `512Mi` or `4Gi` for memory and storage. `7g` is not one.
 - A request above its limit is refused; the validator reports it first (check V14).
@@ -2703,7 +2999,11 @@ Each workload, claim and the heap show your values.
 - `CIS_*_CPU_LIMIT`, `CIS_*_MEMORY_LIMIT` and the other `*_LIMIT` keys of `platform.env` size nothing; use this entry and patches.
 - A namespace with a `ResourceQuota` on limits refuses pods without them; give each service a limit with a patch as above.
 
-**Glossary**
+</details>
+
+<details>
+
+<summary>Glossary</summary>
 
 `<SERVICE>_CPU_REQUEST`
 
@@ -2797,6 +3097,8 @@ Set in
 
 No property matches.
 
+</details>
+
 ## Concurrency
 
 cis-worker runs indexing as Temporal activities on separate queues: Git operations, code indexing, LLM calls, and bookkeeping. Each queue has its own width per worker pod. Pick the outcome you need and add its block to your overlay's `kustomization.yaml`.
@@ -2814,13 +3116,7 @@ The width applies per cis-worker pod. A change restarts the workloads on the nex
 
 ### Add it to your overlay
 
-**Parallel indexing**
-
-**More LLM throughput**
-
-**Fewer rate limits**
-
-**Faster Git operations**
+#### Parallel indexing
 
 By default one pod indexes one repository at a time. Two parallel indexing activities let a large batch finish sooner, as long as the worker has the memory: each activity can start its own Node.js indexer with a heap of 5120 MB, so two need a memory limit of about 14Gi. The memory line needs the component `resources` in your overlay.
 
@@ -2840,6 +3136,10 @@ configMapGenerator:
 
 For more CPU per indexer, raise `WORKER_CPU_REQUEST` in the same entry.
 
+**OR**
+
+#### More LLM throughput
+
 AI indexing sends its LLM calls through their own queue. A wider queue runs more of those calls at once, and the factor raises the parallel work inside each indexing run. Together they shorten AI indexing until your provider's rate limit is reached; beyond it, requests are throttled and retried, and nothing is gained.
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
@@ -2855,6 +3155,10 @@ configMapGenerator:
 
 Raise them step by step, and check the provider's quota first, for example the Bedrock tokens-per-minute quota of your model and Region.
 
+**OR**
+
+#### Fewer rate limits
+
 When the provider answers with HTTP 429, or `ThrottlingException` on Bedrock, run fewer calls at once. A factor below 1 reduces the parallel work inside each indexing run.
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
@@ -2867,6 +3171,10 @@ configMapGenerator:
       - TEMPORAL_TASK_QUEUE_LLM_CONCURRENCY=1
       - CIS_LLM_CONCURRENCY_FACTOR=0.5
 ```
+
+**OR**
+
+#### Faster Git operations
 
 Clones, fetches and branch lookups run on the Git queue. A wider queue clones more repositories at once when you add many in one go. Check that your Git server allows that many parallel connections from one client.
 
@@ -2888,7 +3196,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'TEMPORAL_TASK_QUEUE_|C
 
 Only `TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY` and `CIS_LLM_CONCURRENCY_FACTOR` are in the package's `platform.env`. For the other keys on this page the validator warns that they are not keys of this release (check V5); cis-worker reads them all the same.
 
-**Glossary**
+<details>
+
+<summary>Glossary</summary>
 
 `TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY`
 
@@ -2974,7 +3284,7 @@ cis-worker
 
 **Change it when:** you add many repositories at once and your Git server accepts more parallel connections.
 
-`TEMPORAL_TASK_QUEUE_TRACKING_CONCURRENCY``TEMPORAL_TASK_QUEUE_TRACKING_POLLERS`
+`TEMPORAL_TASK_QUEUE_TRACKING_CONCURRENCYTEMPORAL_TASK_QUEUE_TRACKING_POLLERS`
 
 Width and pollers of the queue for bookkeeping activities: repository metadata, audit records, backups of metadata and analytics events. They are short database calls.
 
@@ -2992,7 +3302,7 @@ cis-worker
 
 **Change it when:** rarely; keep the defaults unless Bito advises otherwise.
 
-`TEMPORAL_TASK_QUEUE_CLEANUP_CONCURRENCY``TEMPORAL_TASK_QUEUE_CLEANUP_POLLERS`
+`TEMPORAL_TASK_QUEUE_CLEANUP_CONCURRENCYTEMPORAL_TASK_QUEUE_CLEANUP_POLLERS`
 
 Width and pollers of the queue that removes checkpoints and workspace folders after a run.
 
@@ -3010,7 +3320,7 @@ cis-worker
 
 **Change it when:** rarely; keep the defaults unless Bito advises otherwise.
 
-`TEMPORAL_TASK_QUEUE_WORKFLOW_EXEC_SIZE``TEMPORAL_TASK_QUEUE_WORKFLOW_POLLERS`
+`TEMPORAL_TASK_QUEUE_WORKFLOW_EXEC_SIZETEMPORAL_TASK_QUEUE_WORKFLOW_POLLERS`
 
 The number of workflow tasks one cis-worker pod processes at once, and the pollers that fetch them. Workflow tasks only decide the next step; the work itself runs as activities on the queues above.
 
@@ -3090,6 +3400,8 @@ cis-worker
 
 No property matches.
 
+</details>
+
 ## Node memory
 
 cis-worker indexes a repository with a Node.js indexer whose heap is kept inside the worker's memory limit. Pick the worker's memory limit and add its block to your overlay's `kustomization.yaml`; the heap is set to match.
@@ -3098,11 +3410,7 @@ cis-worker indexes a repository with a Node.js indexer whose heap is kept inside
 
 **You need:** the component `resources` in your overlay, listed under `components:` as `- ../../bito-ai-architect-kustomize-<VERSION>-<ARCH>/components/resources`.
 
-10Gi
-
-12Gi
-
-16Gi
+#### 10Gi
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -3118,6 +3426,10 @@ configMapGenerator:
       - WORKER_MEMORY_LIMIT=10Gi
 ```
 
+**OR**
+
+#### 12Gi
+
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
 ```yaml
@@ -3131,6 +3443,10 @@ configMapGenerator:
     literals:
       - WORKER_MEMORY_LIMIT=12Gi
 ```
+
+**OR**
+
+#### 16Gi
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -3155,14 +3471,20 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "Deployment" a
 
 ### Reference
 
-**Symptoms of too little memory**
+<details>
+
+<summary>Symptoms of too little memory</summary>
 
 | Symptom | Cause |
 |----|----|
 | `JavaScript heap out of memory` in the worker's log | The heap is too small for the repository. |
 | The worker pod restarts with the reason `OOMKilled` | The worker ran past its memory limit. Raise the limit, or lower `TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY` so fewer indexers run at once. |
 
-**Glossary**
+</details>
+
+<details>
+
+<summary>Glossary</summary>
 
 `CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB`
 
@@ -3203,6 +3525,8 @@ Set in
 
 No property matches.
 
+</details>
+
 ## SSO
 
 Single sign-on lets MCP clients sign in as users instead of with the shared MCP access token. Pick the setup that matches your environment and add its block to your overlay's `kustomization.yaml`.
@@ -3219,15 +3543,11 @@ SSO signs users in through Bito, so the cluster must reach Bito's hosts. An inst
 
 ### Add it to your overlay
 
-**Bito sign-in**
-
-**Enterprise identity provider**
-
-**Off**
+#### Bito sign-in
 
 **You need:** your Bito workspace ID, `<WORKSPACE_ID>`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -3242,27 +3562,37 @@ configMapGenerator:
       - MCP_OAUTH_ENABLED=true
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'XMCP_SSO_(ENABLED|DEFAULT_PROVIDER|DEFAULT_WORKSPACE_ID):'
 ```
 
+**OR**
+
+#### Enterprise identity provider
+
 **You need:** a workspace that Bito allows SSO, and the running provider: the tenant is created through it.
 
-#### Add to your overlay
+##### Add to your overlay
 
 The settings come from the SSO tenant, which is created through the running provider: **Set up SSO** in [Configure the platform](#configure-the-platform) gives the block to add.
 
+**OR**
+
+#### Off
+
 Clients send `Authorization: Bearer <mcp-access-token>`, the `mcp-access-token` of your secret.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Nothing. This is the package's setting.
 
 ### Optional changes
 
-**Session length and sessions per user**
+<details>
+
+<summary>Session length and sessions per user</summary>
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -3275,7 +3605,11 @@ configMapGenerator:
       - XMCP_SSO_SESSION_MAX_CONCURRENT=5    # package default 2
 ```
 
-**Glossary**
+</details>
+
+<details>
+
+<summary>Glossary</summary>
 
 `XMCP_SSO_ENABLED`
 
@@ -3344,7 +3678,7 @@ Valid values
 Set in  
 `bitoarch-env-all`
 
-`XMCP_SSO_PROJECT_ID``XMCP_SSO_TENANT_ID`
+`XMCP_SSO_PROJECT_IDXMCP_SSO_TENANT_ID`
 
 Identify the SSO tenant created for your workspace. Both come from the tenant setup in Configure the platform; you do not choose them.
 
@@ -3408,17 +3742,15 @@ Set in
 
 No property matches.
 
+</details>
+
 ## Indexing
 
 Set when indexing runs, how large a repository may be and which branches are indexed. Pick the area and add its block to your overlay's `kustomization.yaml`.
 
 ### Add it to your overlay
 
-**Schedule**
-
-**Repository size**
-
-**Branches**
+#### Schedule
 
 The starting schedule of a new install. A value is a duration (`30m`, `6h`, `1d`, `1w`, `1mo`) or a cron expression.
 
@@ -3433,6 +3765,10 @@ configMapGenerator:
       - SCHEDULER_INDEX_INTERVAL=0 2 * * *     # full index at 02:00; package default 1d
 ```
 
+**OR**
+
+#### Repository size
+
 The largest repository indexed, in bytes.
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
@@ -3444,6 +3780,10 @@ configMapGenerator:
     literals:
       - CIS_REPO_SIZE_LIMIT=10737418240   # 10 GiB; package default 5 GiB
 ```
+
+**OR**
+
+#### Branches
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -3464,7 +3804,9 @@ To index only each repository's default branch, set `CIS_MODULE_XMCP_DEFAULT_BRA
 kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'SCHEDULER_|CIS_REPO_SIZE_LIMIT:|CIS_MODULE_XMCP_'
 ```
 
-**Glossary**
+<details>
+
+<summary>Glossary</summary>
 
 `SCHEDULER_BASIC_INDEX_INTERVAL`
 
@@ -3589,6 +3931,8 @@ Set in
 
 No property matches.
 
+</details>
+
 ## Proxy
 
 Route the services' outbound HTTPS through your proxy. Add the block to your overlay's `kustomization.yaml`.
@@ -3621,13 +3965,19 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n -E '(HTTPS?|NO)_PROXY:'
 
 ### Reference
 
-**What the proxy does not cover**
+<details>
+
+<summary>What the proxy does not cover</summary>
 
 The Wingman agent's AWS calls (Bedrock, STS) do not use the proxy. Allow them direct egress to the Bedrock and STS endpoints of your Region.
 
-**Glossary**
+</details>
 
-`HTTPS_PROXY``HTTP_PROXY`
+<details>
+
+<summary>Glossary</summary>
+
+`HTTPS_PROXYHTTP_PROXY`
 
 Proxy for the services' outbound HTTPS and HTTP calls.
 
@@ -3663,6 +4013,8 @@ Set in
 
 No property matches.
 
+</details>
+
 ## Logging
 
 Raise the log level of the services and the indexer while you investigate a problem. Add the block to your overlay's `kustomization.yaml`, and remove it when you are done: debug output is large.
@@ -3690,7 +4042,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'LOG_LEVEL:|CIS_MODULE_
 
 ### Reference
 
-**Read the logs**
+<details>
+
+<summary>Read the logs</summary>
 
 ```bash
 kubectl -n ai-architect logs deploy/ai-architect-manager --since=1h
@@ -3698,7 +4052,11 @@ kubectl -n ai-architect logs deploy/ai-architect-worker --since=1h
 kubectl -n ai-architect logs deploy/ai-architect-config --since=1h
 ```
 
-**Glossary**
+</details>
+
+<details>
+
+<summary>Glossary</summary>
 
 `LOG_LEVEL`
 
@@ -3738,6 +4096,8 @@ Set in
 
 No property matches.
 
+</details>
+
 ## Validate the overlay
 
 Check the rendered overlay on your workstation before anything reaches the cluster.
@@ -3752,7 +4112,9 @@ kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|e
 
 No output means no placeholder is left. If your Region is `us-east-1`, read the matching lines instead.
 
-**Placeholders by component**
+<details>
+
+<summary>Placeholders by component</summary>
 
 | Component | Placeholder | Step |
 |----|----|----|
@@ -3762,6 +4124,8 @@ No output means no placeholder is left. If your Region is `us-east-1`, read the 
 | Ingress components | `ai-architect.example.com` | [Configure ingress](#configure-ingress) |
 | `byo-ingress-alb` | also `arn:aws:acm:us-east-1:111122223333:certificate/your-certificate-id` | [Configure ingress](#configure-ingress) |
 | `storage-eks-static` | `fs-00000000000000000`, `fsap-...` | [Configure storage](#configure-storage) |
+
+</details>
 
 ### Run the validator
 
@@ -3806,7 +4170,9 @@ Make sure these are in place: the AWS resources, the database, the operators and
 kubectl create namespace ai-architect
 ```
 
-Optional: enforce the restricted Pod Security level
+<details>
+
+<summary>Optional: enforce the restricted Pod Security level</summary>
 
 Every pod of the package meets the `restricted` level, the plugins' pods included. Run the label with `--dry-run=server` first; it names every running pod that would not pass. Then label the namespace:
 
@@ -3817,13 +4183,11 @@ kubectl label namespace ai-architect pod-security.kubernetes.io/enforce=restrict
 
 Pods you add to the namespace yourself, sidecars or init containers a service mesh injects, and debug pods must meet it as well. A pod the namespace refuses is never created, so the wait for its rollout or Job stops only at the stage's time limit and names no pod; `kubectl -n ai-architect get events` shows the refusal.
 
+</details>
+
 ### Apply
 
-**kubectl**
-
-**Argo CD**
-
-**Flux**
+#### kubectl
 
 Run from the package folder, with your overlay and namespace:
 
@@ -3842,14 +4206,16 @@ All stages applied
 
 > [!IMPORTANT]
 > On a cluster with Cluster Autoscaler, or another that adds nodes on demand, give new nodes five minutes:
+>
+> ``` bash
+> STUCK_SECONDS=300 bash kubectl/apply-stages.sh ../overlays/prod ai-architect
+> ```
+>
+> The script stops a rollout wait early when a pod of the new revision has not been scheduled, or cannot pull its image or create its container, for `STUCK_SECONDS` (two minutes by default), or has restarted three times in a crash loop. A new node can take longer than two minutes.
 
-```bash
-STUCK_SECONDS=300 bash kubectl/apply-stages.sh ../overlays/prod ai-architect
-```
+<details>
 
-The script stops a rollout wait early when a pod of the new revision has not been scheduled, or cannot pull its image or create its container, for `STUCK_SECONDS` (two minutes by default), or has restarted three times in a crash loop. A new node can take longer than two minutes.
-
-**What each stage applies and waits for**
+<summary>What each stage applies and waits for</summary>
 
 | Stage | Applies | Waits for (timeout) |
 |----|----|----|
@@ -3860,7 +4226,11 @@ The script stops a rollout wait early when a pod of the new revision has not bee
 | `post` | Temporal post-deploy and post-check Jobs | Both complete (1200 s) |
 | (all) | The whole overlay once more |  |
 
-**If the run stops**
+</details>
+
+<details>
+
+<summary>If the run stops</summary>
 
 The script prints a line that starts with `Stopped:`. Earlier stages stay applied. A failed Job stays failed, and a wait on it ends only at its timeout. Read the Job's log, fix the cause, delete the Job and run the same command again:
 
@@ -3887,6 +4257,12 @@ kubectl -n ai-architect exec deployment/ai-architect-config -c config -- ls -l /
 kubectl -n ai-architect exec deployment/ai-architect-config -c config -- cat /opt/bito/ai-architect/job-logs/<file>
 ```
 
+</details>
+
+**OR**
+
+#### Argo CD
+
 1.  Add `wingman-image` to `components:` ([Choose where Wingman comes from](#create-the-overlay)). Without it, the Wingman seed Job waits for a copy Argo CD does not stream, and wave 0 fails.
 2.  Add `ordering-argocd` as the **last** entry of `components:`. It maps the five stages to sync waves 0 to 4 and keeps the volume claims on prune and delete.
 3.  Copy `argocd/application.yaml` from the package and set `repoURL`, `targetRevision`, `path`, `destination.namespace`, `metadata.namespace` and `project`.
@@ -3899,6 +4275,10 @@ kubectl apply -f application.yaml
 
 > [!IMPORTANT]
 > The ingress controller must publish a load-balancer address in the Ingresses' status, or the `app` wave never completes. The storage classes must bind claims immediately (`efs-sc` does), or wave 0 never completes.
+
+**OR**
+
+#### Flux
 
 1.  Add `wingman-image` to your overlay's `components:` ([Choose where Wingman comes from](#create-the-overlay)). Without it, the Wingman seed Job waits for a copy Flux does not stream, and `ai-architect-infra` fails.
 2.  Copy `flux/` from the package into your repository. Do not add `ordering-argocd`.
@@ -3940,7 +4320,9 @@ The command prints the HTTP status code of cis-config's health endpoint through 
 > [!NOTE]
 > The post-check shows that the services answer inside the cluster. The platform is not configured yet: it has no LLM provider, Git access or repositories. Continue with [Configure the platform](#configure-the-platform).
 
-**Workloads rolled out**
+<details>
+
+<summary>Workloads rolled out</summary>
 
 ```bash
 kubectl -n ai-architect wait --for=condition=Available deployment --all --timeout=120s
@@ -3950,7 +4332,11 @@ kubectl -n ai-architect get deploy,statefulset -o wide
 
 Every Deployment reports `condition met`, and Temporal `rolled out`.
 
-**Services answer inside the cluster**
+</details>
+
+<details>
+
+<summary>Services answer inside the cluster</summary>
 
 Each service answers `200` on `/health` without a key:
 
@@ -3963,7 +4349,11 @@ for svc in config:8081 manager:9090 provider:8080 tracker:9920; do
 done
 ```
 
-**Routes through the ingress**
+</details>
+
+<details>
+
+<summary>Routes through the ingress</summary>
 
 ```bash
 for path in config manager provider tracker; do
@@ -3974,7 +4364,11 @@ curl -s -o /dev/null -w 'mcp       %{http_code}\n' https://<YOUR_HOST>/mcp
 
 The four health paths answer `200`. `/mcp` answers `401` without a token, which shows the route and the certificate work.
 
-**Secrets, claims and restarts**
+</details>
+
+<details>
+
+<summary>Secrets, claims and restarts</summary>
 
 ```bash
 kubectl -n ai-architect get externalsecret          # READY True (with external-secrets)
@@ -3984,7 +4378,11 @@ kubectl -n ai-architect get pods -o custom-columns=NAME:.metadata.name,READY:.st
 
 Restarts that keep climbing point to a crash loop; see [Troubleshooting](#troubleshooting).
 
-**Identity for Bedrock**
+</details>
+
+<details>
+
+<summary>Identity for Bedrock</summary>
 
 ```bash
 kubectl -n ai-architect get deployment ai-architect-manager ai-architect-worker -o jsonpath='{range .items[*]}{.metadata.name}={.spec.template.spec.serviceAccountName}{"\n"}{end}'
@@ -3993,7 +4391,11 @@ kubectl -n ai-architect get serviceaccount bitoarch-bedrock-sa -o yaml | grep -E
 
 With an identity component, both workloads run as `bitoarch-bedrock-sa`, which carries the role.
 
-**MCP with the access token**
+</details>
+
+<details>
+
+<summary>MCP with the access token</summary>
 
 With the `bitoarch` CLI connected and `BITO_MCP_ACCESS_TOKEN` set to the `mcp-access-token` of your secret:
 
@@ -4003,6 +4405,8 @@ bitoarch mcp-test
 
 It sends a `tools/list` request to the provider and lists the tools.
 
+</details>
+
 ## Configure the platform
 
 After the deployment, open the AI Architect Console, install the license key when the install uses an offline key, set up the `bitoarch` CLI, and finish SSO when you use an identity provider.
@@ -4011,27 +4415,29 @@ After the deployment, open the AI Architect Console, install the license key whe
 
 The console is cis-config's web interface at `/ui`. Pick how you reach it:
 
-**Ingress**
-
-**Port-forward**
-
-**Port tunnel**
+#### Ingress
 
 For people who open the console in a browser without cluster access.
 
 1.  Open the console:
 
-    **URL**
-
     ```
     https://<YOUR_HOST>/api/config/ui/
     ```
 
-**Find the host**
+<details>
+
+<summary>Find the host</summary>
 
 ```bash
 kubectl -n ai-architect get ingress ai-architect-ingress -o jsonpath='{.spec.rules[0].host}{"\n"}'
 ```
+
+</details>
+
+**OR**
+
+#### Port-forward
 
 For a workstation with `kubectl` access to the cluster.
 
@@ -4042,8 +4448,6 @@ For a workstation with `kubectl` access to the cluster.
     ```
 
 2.  Open the console:
-
-    **URL**
 
     ```
     http://localhost:8081/ui/
@@ -4060,6 +4464,10 @@ kill %1
 ```
 
 If port 8081 is taken on your workstation, kubectl stops with `address already in use`. Use another local port then, for example `18081:8081`, and open `http://localhost:18081/ui/`. Keep `--address 127.0.0.1`: without it, kubectl listens on the IPv6 loopback alone when another program has the IPv4 port, and your browser reaches that program instead, often with a `404`.
+
+**OR**
+
+#### Port tunnel
 
 For a browser on your laptop when only a bastion host can reach the cluster.
 
@@ -4085,8 +4493,6 @@ For a browser on your laptop when only a bastion host can reach the cluster.
 
 3.  Open the console on your laptop:
 
-    **URL**
-
     ```
     http://localhost:8081/ui/
     ```
@@ -4099,7 +4505,9 @@ For a browser on your laptop when only a bastion host can reach the cluster.
 
 A session ends after 30 minutes without use, and after 8 hours in any case. Five failed sign-ins within a minute block further tries for that minute. A forgotten password is reset with the Bito API key.
 
-**Troubleshooting**
+<details>
+
+<summary>Troubleshooting</summary>
 
 Check that cis-config answers on its health endpoint. It needs no key and returns `200`.
 
@@ -4123,6 +4531,8 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<YOUR_HOST>/api/config/health
 | Health returns `200`, but `/ui/` is not found anywhere | The console is turned off | `kubectl -n ai-architect exec deploy/ai-architect-config -- printenv CIS_CONFIG_UI_ENABLED` |
 | The tunnel says the local port is in use | Another process holds port 8081 on that machine | Use another local port, such as `-L 18081:127.0.0.1:8081` |
 
+</details>
+
 ### Install the license key
 
 Only for an install in offline-key mode (`BITO_CONNECTIVITY=offline`, no license server). Online and license-server installs fetch their key at the first start; the console's **License** page shows it.
@@ -4131,13 +4541,13 @@ Only for an install in offline-key mode (`BITO_CONNECTIVITY=offline`, no license
 
 The activation code tells Bito which install to issue the key for. It contains no secrets.
 
-**Console**
-
-**kubectl and curl**
-
-**CLI**
+##### Console
 
 On the **License** page, under **Request a license**, select **Copy activation code**.
+
+**OR**
+
+##### kubectl and curl
 
 1.  Forward a local port to cis-config, and keep it running:
 
@@ -4161,6 +4571,10 @@ On the **License** page, under **Request a license**, select **Copy activation c
 
 The output starts with `BITOACT1.`. Delete `auth-header` when you are done.
 
+**OR**
+
+##### CLI
+
 With the CLI connected and the Bito API key in your shell (see **Install the CLI** below):
 
 ```bash
@@ -4177,9 +4591,7 @@ Send the activation code to Bito support, `support@bito.ai`, or to your Bito acc
 
 Add the key to your secret as the property `bito-license-key`. cis-config, cis-manager and cis-worker read it at start-up.
 
-**AWS Secrets Manager**
-
-**Kubernetes Secret**
+##### AWS Secrets Manager
 
 For the `external-secrets` component. Save the key in a file `license.key`, then add it to the secret's JSON:
 
@@ -4195,6 +4607,10 @@ Pull the change into the cluster at once; otherwise the ExternalSecret picks it 
 ```bash
 kubectl -n ai-architect annotate externalsecret bitoarch-secrets force-sync="$(date +%s)" --overwrite
 ```
+
+**OR**
+
+##### Kubernetes Secret
 
 For a Secret `bitoarch-secrets` you created yourself. Put the key in a file `license-patch.yaml`:
 
@@ -4224,7 +4640,9 @@ The console's **License** page shows the installation's active key. From the CLI
 bitoarch license status
 ```
 
-**Check a key before you install it**
+<details>
+
+<summary>Check a key before you install it</summary>
 
 On the **License** page, paste it under **Check a key**. Through the API, put it in `license-key.json` as `{"key": "<the key from Bito>"}`; nothing is stored, and `"ok": true` means the key would activate:
 
@@ -4232,7 +4650,11 @@ On the **License** page, paste it under **Check a key**. Through the API, put it
 curl -s -X POST -H @auth-header -H 'Content-Type: application/json' -d @license-key.json http://127.0.0.1:8081/api/v1/license/validate | jq '{ok, state, expires_at}'
 ```
 
-Fetch the key again (online and license server)
+</details>
+
+<details>
+
+<summary>Fetch the key again (online and license server)</summary>
 
 After the license changed at Bito or on your license server:
 
@@ -4242,6 +4664,8 @@ curl -s -X POST -H @auth-header http://127.0.0.1:8081/api/v1/license/refresh
 
 A refresh that cannot reach the source keeps the saved key. A clear refusal, such as no license for the workspace, clears it, and the license becomes inactive.
 
+</details>
+
 ### Install the CLI
 
 The package carries the commands-only `bitoarch` CLI in `bitoarch-cli/`. It runs from there, with no install, and works against the running deployment through `kubectl`.
@@ -4250,7 +4674,7 @@ The package carries the commands-only `bitoarch` CLI in `bitoarch-cli/`. It runs
 
 1.  Make the command available in your shell, from the folder that holds `aiarchitect/`:
 
-    ```
+    ```bash
     alias bitoarch="$PWD/aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/bitoarch-cli/scripts/bitoarch.sh"
     ```
 
@@ -4277,7 +4701,9 @@ The package carries the commands-only `bitoarch` CLI in `bitoarch-cli/`. It runs
 
 The CLI is a preview. `self-update` does not update this copy; use the `bitoarch-cli/` folder of a newer package.
 
-**What the CLI does on this install**
+<details>
+
+<summary>What the CLI does on this install</summary>
 
 | Group | Commands |
 |----|----|
@@ -4287,15 +4713,19 @@ The CLI is a preview. `self-update` does not update this copy; use the `bitoarch
 
 `add-repo` and `remove-repo` change the live configuration of the deployment.
 
+</details>
+
 ### Set up SSO
 
 Pick the SSO setup the overlay uses:
 
-**Off or Bito sign-in**
-
-**Enterprise identity provider**
+#### Off or Bito sign-in
 
 Nothing to do. With Bito sign-in, users sign in with their Bito accounts when an MCP client connects.
+
+**OR**
+
+#### Enterprise identity provider
 
 **You need:** a workspace that Bito allows SSO, and the Bito workspace ID, `<WORKSPACE_ID>`. These steps do by hand what the installer's `bitoarch sso setup` does.
 
@@ -4348,7 +4778,9 @@ With the CLI, `bitoarch sso status` shows whether SSO is on and whether an ident
 
 ### Reference
 
-**API calls on this page**
+<details>
+
+<summary>API calls on this page</summary>
 
 | Method and path | Service | Purpose |
 |----|----|----|
@@ -4360,6 +4792,8 @@ With the CLI, `bitoarch sso status` shows whether SSO is on and whether an ident
 | `POST /v1/internal/sso/verify-tenant` | cis-provider | Check the SSO tenant |
 
 cis-config takes the Bito API key in `Authorization`; cis-provider takes it in `X-Internal-API-Key`.
+
+</details>
 
 ## Connect MCP clients
 
@@ -4383,7 +4817,9 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<YOUR_HOST>/mcp
 
 It prints `401`, because the call has no token: the route, the certificate and the provider work.
 
-**Without the ingress**
+<details>
+
+<summary>Without the ingress</summary>
 
 To try MCP from one machine before the ingress is ready, forward a local port to the provider and use `http://127.0.0.1:18081/mcp` as the MCP URL, with the access token:
 
@@ -4391,11 +4827,11 @@ To try MCP from one machine before the ingress is ready, forward a local port to
 kubectl -n ai-architect port-forward --address 127.0.0.1 service/ai-architect-provider 18081:8080
 ```
 
+</details>
+
 ### Choose how clients sign in
 
-**Access token**
-
-**SSO**
+#### Access token
 
 Every client sends the shared token, `mcp-access-token` of `bitoarch-secrets`, as `Authorization: Bearer <token>`. The token works with SSO on or off.
 
@@ -4409,13 +4845,17 @@ The token opens everything AI Architect has indexed. Give it only to people who 
 
 To test it through the ingress, write it into a header file so that no command line holds it:
 
-```
+```bash
 (umask 077 && printf 'Authorization: Bearer %s\n' "$(kubectl -n ai-architect get secret bitoarch-secrets -o jsonpath='{.data.mcp-access-token}' | base64 -d)" > mcp-auth-header)
 curl -sS -X POST -H @mcp-auth-header -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","method":"initialize","params":{},"id":1}' https://<YOUR_HOST>/mcp
 rm -f mcp-auth-header
 ```
 
 An answer with `serverInfo` shows the token works; `401` means the token is wrong.
+
+**OR**
+
+#### SSO
 
 Users sign in through the browser the first time their tool connects, and the tool needs no token.
 
@@ -4433,17 +4873,17 @@ A `404` means `MCP_OAUTH_ENABLED` is not `true`.
 
 Bito's installer configures every supported tool it finds on the machine: Claude Code, Cursor, Windsurf, VS Code (GitHub Copilot), GitHub Copilot CLI, Junie, Google Antigravity, JetBrains AI Assistant and OpenAI Codex CLI. It also installs Bito's agent skills. Each developer runs it on their own machine, which must reach the MCP URL.
 
-**macOS or Linux**
-
-**Windows**
+#### macOS or Linux
 
 ```bash
 curl -fsSL https://mcp-setup.bito.ai/install.sh | bash
 ```
 
-Run in PowerShell, not Command Prompt. Once per user, allow signed scripts:
+**OR**
 
-**PowerShell**
+#### Windows
+
+Run in PowerShell, not Command Prompt. Once per user, allow signed scripts:
 
 ```
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
@@ -4451,9 +4891,7 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 
 Then run the installer:
 
-**PowerShell**
-
-```bash
+```
 irm https://mcp-setup.bito.ai/install.ps1 | iex
 ```
 
@@ -4467,7 +4905,9 @@ The installer asks for:
 
 Restart each tool completely afterwards. Check that AI Architect is listed, for example with `claude mcp list` in Claude Code, then ask it "What repositories are available in my organization?".
 
-**Remove the connection**
+<details>
+
+<summary>Remove the connection</summary>
 
 ```bash
 curl -fsSL https://mcp-setup.bito.ai/uninstall.sh | bash
@@ -4475,11 +4915,11 @@ curl -fsSL https://mcp-setup.bito.ai/uninstall.sh | bash
 
 On Windows, in PowerShell:
 
-**PowerShell**
-
-```bash
+```
 irm https://mcp-setup.bito.ai/uninstall.ps1 | iex
 ```
+
+</details>
 
 Claude Desktop, Claude.ai and ChatGPT need manual setup, as do tools you prefer to configure one by one: see [Quick MCP integration with AI coding agents](https://docs.bito.ai/ai-architect/quick-mcp-integration-with-ai-coding-agents) on docs.bito.ai, with your MCP URL in place of Bito's hosted one.
 
@@ -4499,9 +4939,13 @@ Each folder is a Kustomize package of its own, built for the same architecture a
 > [!NOTE]
 > In release 1.10.22 only the amd64 package carries the plugins. The arm64 package carries none until the plugin images are multi-architecture again.
 
-**A newer plugin release**
+<details>
+
+<summary>A newer plugin release</summary>
 
 `bash plugins/get-plugin.sh <name>` downloads the newest published package of a plugin for your architecture into `plugins/<name>-<version>/`; `bash plugins/get-plugin.sh <name> <version>` downloads that version. It checks the package's SHA-256, refuses a plugin that needs a later platform, and never writes over a folder. Point your plugin overlay at the new folder, validate and apply it. `bash plugins/get-plugin.sh --help` lists its options, among them `--from=<url>` for a mirror.
+
+</details>
 
 ### The order
 
@@ -4511,7 +4955,7 @@ Each folder is a Kustomize package of its own, built for the same architecture a
 
 Each of these has its own overlay next to the platform's, in the platform's namespace. `kubectl/apply-stages.sh` applies the platform only.
 
-```bash
+```
 aiarchitect/
 ├── bito-ai-architect-kustomize-<VERSION>-<ARCH>/   # the package, never edited
 └── overlays/
@@ -4567,28 +5011,40 @@ kubectl -n ai-architect wait --for=condition=Available deployment/ai-architect-k
 
 The first command prints `6`.
 
-**Storage and access**
+<details>
+
+<summary>Storage and access</summary>
 
 - Two `ReadWriteOnce` claims: 5Gi for Kafka and 1Gi for Redis.
 - No pod runs as root: Kafka runs as uid 1000 and Redis as 999. The storage class's volumes must take the pod's group, as EBS `gp3` does; otherwise Kafka or Redis cannot write its data and does not start.
 - Kafka accepts plaintext connections without a login, and Redis has no password. The package ships no NetworkPolicy ([Known limitations](#known-limitations)).
 - One replica each.
 
-**Images from your own registry**
+</details>
+
+<details>
+
+<summary>Images from your own registry</summary>
 
 The two images of this unit are listed in the package's `images.yaml`, after the platform's images. Give them `images:` entries in this overlay: entries in the platform's overlay do not reach it ([Container images](#container-images)).
+
+</details>
 
 > [!WARNING]
 > Do not run the platform's `validate/validate.sh` on this overlay. It is made for the platform's overlay and reports a missing `bitoarch-env-all` and `bitoarch-env-shared`, which do not apply here.
 
 ### With Argo CD or Flux
 
-**Example files**
+<details>
+
+<summary>Example files</summary>
 
 - Plugin services: `plugin-services/argocd-application.yaml` and `plugin-services/flux-kustomization.yaml`. The Flux example depends on `ai-architect-post`, the platform's last stage.
 - Each plugin: `plugins/<name>/examples/argocd-application.yaml` and `plugins/<name>/examples/flux-kustomization.yaml`. The Flux example depends on `ai-architect-post` and `ai-architect-plugin-services`.
 
 Set `repoURL`, `path` and the namespaces as for the platform ([Deploy](#deploy)). With Argo CD, also list the package's `components/ordering-argocd` in the plugin services overlay, so Argo CD neither prunes nor deletes the two claims.
+
+</details>
 
 ## Install the Slack AI Assistant
 
@@ -4618,11 +5074,13 @@ openssl rand -hex 24
 
 Copy `plugins/ai-assistant/docs/database-grants.sql` out of the package, keep the copy out of Git, and in it replace `<mysql-password>` with the password in single quotes. Then:
 
-**Existing MySQL**
-
-**Bundled MySQL**
+#### Existing MySQL
 
 Replace `<app-host>` with the host the pods connect from, in single quotes, for example `'10.0.%'`. Your DBA runs the copy once, as an administrator. Delete the copy afterwards.
+
+**OR**
+
+#### Bundled MySQL
 
 Replace `<app-host>` with `'%'`. Run the copy inside the MySQL pod, which takes the root password from its own environment, then delete it:
 
@@ -4642,9 +5100,7 @@ The plugin reads the Secret `bitoarch-plugin-ai-assistant-secrets`:
 | `mysql-database`, `mysql-user` | `ai_assistant` |
 | `mysql-password` | The password of step 2 |
 
-**AWS Secrets Manager**
-
-**Secret you create**
+#### AWS Secrets Manager
 
 Component `external-secrets` of the plugin. It reads the secret `ai-architect/plugin-ai-assistant` through the platform's SecretStore. The platform overlay must list `external-secrets`.
 
@@ -4675,6 +5131,10 @@ Allow the platform's secrets reader role, `<SECRETS_READER_ROLE>`, to read it to
 ```
 arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:ai-architect/plugin-*
 ```
+
+**OR**
+
+#### Secret you create
 
 Leave `external-secrets` out of the plugin overlay. Write the keys as `<key>=<value>` lines into a file kept out of Git, then create the Secret before the apply:
 
@@ -4723,7 +5183,9 @@ patches:
 
 The Ingress takes the paths `/slack/` and `/setup` to `ai-architect-slack-bot`. With `byo-ingress-f5-nginx`, drop the second operation of the patch: that Ingress has no TLS entry of its own.
 
-**The Bedrock component**
+<details>
+
+<summary>The Bedrock component</summary>
 
 | The platform uses | The plugin lists |
 |----|----|
@@ -4755,9 +5217,15 @@ patches:
                     value: <REGION>
 ```
 
-**Images from your own registry**
+</details>
+
+<details>
+
+<summary>Images from your own registry</summary>
 
 The plugin's images are in `plugins/ai-assistant/images.yaml`. Mirror them and give them `images:` entries in this overlay ([Container images](#container-images)). `ai-architect-ai-assistant` runs only on `<ARCH>` nodes, like cis-manager and cis-worker.
+
+</details>
 
 ### 5. Validate and apply
 
@@ -4767,7 +5235,7 @@ kubectl kustomize aiarchitect/overlays/ai-assistant | grep -nE 'example\.com|CHA
 
 No output means every placeholder is replaced. Then run the plugin's validator from its folder, and apply:
 
-```
+```bash
 (cd aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/plugins/ai-assistant && bash validate/validate.sh --contract contract.yaml --overlay ../../../overlays/ai-assistant)
 kubectl apply -k aiarchitect/overlays/ai-assistant
 kubectl -n ai-architect wait --for=condition=Available deployment/ai-architect-slack-bot deployment/ai-architect-ai-assistant --timeout=10m
@@ -4783,11 +5251,15 @@ When both Deployments are ready:
 2.  In the Slack app's settings, confirm the Events address `https://<YOUR_HOST>/slack/events` and the Interactivity address `https://<YOUR_HOST>/slack/interactivity`.
 3.  In each channel where you want Bito, type `/invite @Bito`. If Slack asks, choose **Add apps to this channel**, then **Bito**, then **Add**.
 
-**Change a setting or remove the plugin**
+<details>
+
+<summary>Change a setting or remove the plugin</summary>
 
 - A plugin setting: change `literals` of `bitoarch-plugin-ai-assistant-env` in the overlay and apply. The Deployments restart.
 - A key of the plugin's Secret, or a platform setting: with `reloader` the Deployments restart on the change; without it, run `kubectl -n ai-architect rollout restart deployment ai-architect-ai-assistant ai-architect-slack-bot`.
 - To remove the plugin: `kubectl delete -k aiarchitect/overlays/ai-assistant`. The database, its account, the Secret you created yourself, and the plugin's Kafka topics and Redis keys stay; `plugins/ai-assistant/README.md` lists each with the command that clears it.
+
+</details>
 
 ## Install the Task Analyzer
 
@@ -4810,11 +5282,13 @@ openssl rand -hex 24
 
 Copy `plugins/task-analyzer/docs/database-grants.sql` out of the package, keep the copy out of Git, and in it replace `<mysql-password>` with the password in single quotes. Then:
 
-**Existing MySQL**
-
-**Bundled MySQL**
+#### Existing MySQL
 
 Replace `<app-host>` with the host the pods connect from, in single quotes, for example `'10.0.%'`. Your DBA runs the copy once, as an administrator. Delete the copy afterwards.
+
+**OR**
+
+#### Bundled MySQL
 
 Replace `<app-host>` with `'%'`. Run the copy inside the MySQL pod, which takes the root password from its own environment, then delete it:
 
@@ -4833,9 +5307,7 @@ The plugin reads the Secret `bitoarch-plugin-task-analyzer-secrets`:
 | `mysql-database`, `mysql-user` | `task_analyzer_service` |
 | `mysql-password` | The password of step 2 |
 
-**AWS Secrets Manager**
-
-**Secret you create**
+#### AWS Secrets Manager
 
 Component `external-secrets` of the plugin. It reads the secret `ai-architect/plugin-task-analyzer` through the platform's SecretStore. The platform overlay must list `external-secrets`.
 
@@ -4862,6 +5334,10 @@ Allow the platform's secrets reader role, `<SECRETS_READER_ROLE>`, to read it to
 ```
 arn:aws:secretsmanager:<REGION>:<ACCOUNT_ID>:secret:ai-architect/plugin-*
 ```
+
+**OR**
+
+#### Secret you create
 
 Leave `external-secrets` out of the plugin overlay. Write the keys as `<key>=<value>` lines into a file kept out of Git, then create the Secret before the apply:
 
@@ -4919,7 +5395,9 @@ patches:
 
 The Ingress takes the path `/api/v1/ai/webhook/` to `ai-architect-assistant-handler`. With `byo-ingress-f5-nginx`, drop the second operation of the patch: that Ingress has no TLS entry of its own.
 
-**The Bedrock component**
+<details>
+
+<summary>The Bedrock component</summary>
 
 | The platform uses | The plugin lists |
 |----|----|
@@ -4951,9 +5429,15 @@ patches:
                     value: <REGION>
 ```
 
-**Images from your own registry**
+</details>
+
+<details>
+
+<summary>Images from your own registry</summary>
 
 The plugin's images are in `plugins/task-analyzer/images.yaml`. Mirror them and give them `images:` entries in this overlay ([Container images](#container-images)). `ai-architect-task-analyzer` runs only on `<ARCH>` nodes, like cis-manager and cis-worker.
+
+</details>
 
 ### 5. Validate and apply
 
@@ -4963,7 +5447,7 @@ kubectl kustomize aiarchitect/overlays/task-analyzer | grep -nE 'example\.com|CH
 
 No output means every placeholder is replaced. Then run the plugin's validator from its folder, and apply:
 
-```
+```bash
 (cd aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/plugins/task-analyzer && bash validate/validate.sh --contract contract.yaml --overlay ../../../overlays/task-analyzer)
 kubectl apply -k aiarchitect/overlays/task-analyzer
 kubectl -n ai-architect wait --for=condition=Available deployment/ai-architect-assistant-handler deployment/ai-architect-task-analyzer --timeout=10m
@@ -4985,7 +5469,7 @@ If kubectl stops with `address already in use`, forward another free port and us
 
 In a second terminal, write the key into a header file that only you can read, so that no command line holds it:
 
-```
+```bash
 (umask 077 && printf 'Authorization: %s\n' "$(kubectl -n ai-architect get secret bitoarch-secrets -o jsonpath='{.data.bito-api-key}' | base64 -d)" > auth-header)
 ```
 
@@ -4995,9 +5479,7 @@ See what is registered already (read-only):
 curl -H @auth-header http://127.0.0.1:18080/api/v1/webhooks
 ```
 
-**Jira Server or Data Center**
-
-**Jira Cloud**
+#### Jira Server or Data Center
 
 When the handler starts with Jira set up, it registers the webhook in Jira, and the list shows it with `"is_self_hosted": true`. You are done.
 
@@ -5008,6 +5490,10 @@ curl -X POST -H @auth-header http://127.0.0.1:18080/api/v1/webhooks/create
 ```
 
 The answer's `status` is `created` or `exists`.
+
+**OR**
+
+#### Jira Cloud
 
 The handler cannot create a webhook in Jira Cloud.
 
@@ -5045,11 +5531,15 @@ The handler and the Task Analyzer read the Jira integration when they start. Aft
 kubectl -n ai-architect rollout restart deployment ai-architect-assistant-handler ai-architect-task-analyzer
 ```
 
-**Change a setting or remove the plugin**
+<details>
+
+<summary>Change a setting or remove the plugin</summary>
 
 - A plugin setting: change `literals` of `bitoarch-plugin-task-analyzer-env` in the overlay and apply. The Deployments restart.
 - A key of the plugin's Secret, or a platform setting: with `reloader` the Deployments restart on the change; without it, run `kubectl -n ai-architect rollout restart deployment ai-architect-assistant-handler ai-architect-task-analyzer`.
 - To remove the plugin, first delete its webhook through the port-forward and header file of step 6: `curl -X DELETE -H @auth-header http://127.0.0.1:18080/api/v1/webhooks/<integration_id>`, with the `integration_id` the list shows. With Jira Cloud, a Jira administrator also deletes it in Jira. Then `kubectl delete -k aiarchitect/overlays/task-analyzer`. The database, its account, the Secret you created yourself, and the plugin's Kafka topics and Redis keys stay; `plugins/task-analyzer/README.md` lists each with the command that clears it.
+
+</details>
 
 ## Container images
 
@@ -5065,23 +5555,23 @@ Run the package's images from Docker Hub or from your own registry. Pick the set
 
 ### Add it to your overlay
 
-**Docker Hub**
-
-**Private registry**
-
-**Private registry with a pull secret**
+#### Docker Hub
 
 The package's images, pinned by digest.
 
-#### Add to your overlay
+##### Add to your overlay
 
 Nothing.
+
+**OR**
+
+#### Private registry
 
 Every image comes from your registry, `<REGISTRY>`, for example `<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com`. With Amazon ECR in the same account, the nodes' IAM role usually pulls without a pull secret.
 
 **You need:** every image copied to `<REGISTRY>` with its digest kept. That includes `docker.io/library/mysql` on every install, an existing database included: the migration Job and the preflight run it. `docker.io/bitoai/ai-architect-wingman-bundle` is needed only with `wingman-image`.
 
-#### Add to your overlay
+##### Add to your overlay
 
 An entry with `newName` keeps the digest.
 
@@ -5109,7 +5599,7 @@ images:
     newName: <REGISTRY>/library/busybox
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'image:' | grep -v '<REGISTRY>'
@@ -5117,15 +5607,23 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n 'image:' | grep -v '<REGIS
 
 Replace `<REGISTRY>` in the command too. No output means every image comes from your registry. The validator still checks each image against this release's digest when the last part of its name stays the same (check V8).
 
-**Copy the images**
+<details>
+
+<summary>Copy the images</summary>
 
 `images.yaml` in the package lists every image with its tag and digest. Copy each one with a tool that keeps the digest, for example `crane copy` or `skopeo copy --preserve-digests`, to the same path under `<REGISTRY>`.
+
+</details>
+
+**OR**
+
+#### Private registry with a pull secret
 
 Every image comes from your registry, `<REGISTRY>`, and the pods pull with an image pull secret, `<PULL_SECRET>`.
 
 **You need:** every image copied to `<REGISTRY>` with its digest kept, `docker.io/library/mysql` included on every install (`docker.io/bitoai/ai-architect-wingman-bundle` only with `wingman-image`), and the Secret `<PULL_SECRET>` in the namespace.
 
-#### Add to your overlay
+##### Add to your overlay
 
 An entry with `newName` keeps the digest. Every pod runs under `bitoarch-sa` or `bitoarch-bedrock-sa`, so the pull secret goes on both.
 
@@ -5164,7 +5662,7 @@ patches:
           - name: <PULL_SECRET>
 ```
 
-#### Check the build
+##### Check the build
 
 ```bash
 kubectl kustomize aiarchitect/overlays/prod | grep -n 'image:' | grep -v '<REGISTRY>'
@@ -5173,11 +5671,17 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n -A1 'imagePullSecrets'
 
 Replace `<REGISTRY>` in the command too. The first prints nothing; the second shows `<PULL_SECRET>` on each ServiceAccount.
 
-**Copy the images**
+<details>
+
+<summary>Copy the images</summary>
 
 `images.yaml` in the package lists every image with its tag and digest. Copy each one with a tool that keeps the digest, for example `crane copy` or `skopeo copy --preserve-digests`, to the same path under `<REGISTRY>`.
 
-**Create the pull secret**
+</details>
+
+<details>
+
+<summary>Create the pull secret</summary>
 
 The package does not create it, and the validator fails a Secret with data in the overlay (check V6). Create it in the namespace before the first apply:
 
@@ -5185,9 +5689,13 @@ The package does not create it, and the validator fails a Secret with data in th
 kubectl -n ai-architect create secret docker-registry <PULL_SECRET> --docker-server=<REGISTRY> --docker-username=<USER> --docker-password=<PASSWORD>
 ```
 
+</details>
+
 ### Reference
 
-**Images in the package**
+<details>
+
+<summary>Images in the package</summary>
 
 `images.yaml` lists every image with its tag and digest:
 
@@ -5202,6 +5710,8 @@ kubectl -n ai-architect create secret docker-registry <PULL_SECRET> --docker-ser
 | `docker.io/library/mysql` (8.4) | The migration Job and the preflight on every install, an existing database included; the bundled `ai-architect-mysql` |
 | `docker.io/bitoai/ai-architect-wingman-bundle` | The Wingman seed Job, with `wingman-image` only |
 | `busybox` | Init containers, the post-check Job, and the Wingman seed Job without `wingman-image` |
+
+</details>
 
 ### Node architecture
 
@@ -5352,9 +5862,7 @@ kubectl -n ai-architect delete job -l 'ai-architect.bito.ai/stage,app.kubernetes
 
 ### Roll back
 
-**Existing database**
-
-**Bundled MySQL**
+#### Existing database
 
 Delete the older release's Jobs, then apply the older package's overlay the same way. A rollback does not undo database schema changes; restore the backup you took before the upgrade when the older release must not see the newer schema.
 
@@ -5363,6 +5871,10 @@ kubectl -n ai-architect delete job -l 'ai-architect.bito.ai/stage,app.kubernetes
 ```
 
 `<OLD_VERSION>` is the release you go back to.
+
+**OR**
+
+#### Bundled MySQL
 
 Go back from the dump you took before the upgrade. These steps delete MySQL's volume, so the dump is then the only copy of the data. `<OLD_VERSION>` is the release you go back to.
 
@@ -5401,21 +5913,7 @@ Commands to find out why a deployment or a service fails, then the common sympto
 
 Pick the situation. `<release>` is the version with dashes, for example `1-10-22`.
 
-**A pod does not start**
-
-**The deployment stopped**
-
-**A Job failed**
-
-**Secrets**
-
-**Storage**
-
-**Ingress and network**
-
-**Database**
-
-**Indexing**
+#### A pod does not start
 
 ```bash
 kubectl -n ai-architect get pods -o wide
@@ -5433,6 +5931,10 @@ kubectl -n ai-architect get pod <POD> -o jsonpath='{range .status.containerStatu
 | `OOMKilled` | The memory limit; for cis-worker, `WORKER_MEMORY_LIMIT` and the indexer heap ([Resources](#resources)) |
 | `CreateContainerConfigError` | A Secret or a key in it is missing: `describe pod` names it |
 
+**OR**
+
+#### The deployment stopped
+
 `kubectl/apply-stages.sh` prints `Stopped:` with the failing command. Then:
 
 ```bash
@@ -5442,6 +5944,10 @@ kubectl -n ai-architect rollout status deployment/<DEPLOYMENT> --timeout=60s
 ```
 
 Fix the cause, delete a failed Job of this release if there is one, and run the same command again; stages already applied stay applied.
+
+**OR**
+
+#### A Job failed
 
 ```bash
 kubectl -n ai-architect get jobs
@@ -5459,6 +5965,10 @@ kubectl -n ai-architect delete job <JOB>            # after the fix; the next ap
 | `ai-architect-temporal-post-deploy-<release>` | post | Registers Temporal's namespace and worker version |
 | `ai-architect-post-check-<release>` | post | Calls every service |
 
+**OR**
+
+#### Secrets
+
 ```bash
 kubectl -n ai-architect get secretstore,externalsecret
 kubectl -n ai-architect describe externalsecret bitoarch-secrets        # the sync error, for example a missing property
@@ -5466,6 +5976,10 @@ kubectl -n ai-architect get secret bitoarch-secrets -o json | jq '.data | keys' 
 kubectl -n external-secrets logs deploy/external-secrets --tail=100      # the operator, in its default namespace
 kubectl -n ai-architect annotate externalsecret bitoarch-secrets force-sync="$(date +%s)" --overwrite
 ```
+
+**OR**
+
+#### Storage
 
 ```bash
 kubectl -n ai-architect get pvc
@@ -5475,6 +5989,10 @@ kubectl get csidriver                                # efs.csi.aws.com, ebs.csi.
 kubectl -n kube-system get pods -l app=efs-csi-controller
 kubectl -n kube-system get pods -l app=ebs-csi-controller
 ```
+
+**OR**
+
+#### Ingress and network
 
 ```bash
 kubectl -n ai-architect get ingress
@@ -5488,6 +6006,10 @@ curl -sv -o /dev/null https://<YOUR_HOST>/api/config/health                  # T
 
 The controller commands use the controllers' default names and namespaces.
 
+**OR**
+
+#### Database
+
 ```bash
 kubectl -n ai-architect logs job/ai-architect-preflight-<release>
 kubectl -n ai-architect logs job/ai-architect-db-migrate-<release>
@@ -5496,6 +6018,10 @@ kubectl -n ai-architect exec deploy/ai-architect-mysql -- sh -c 'mysqladmin ping
 ```
 
 `mysqladmin ping` answers `mysqld is alive` when the bundled MySQL runs.
+
+**OR**
+
+#### Indexing
 
 ```bash
 kubectl -n ai-architect logs deploy/ai-architect-worker --tail=300 | grep -i -E 'error|heartbeat|heap|timeout'
@@ -5506,7 +6032,9 @@ kubectl -n ai-architect top pod
 
 Repositories that end with `activity Heartbeat timeout` usually mean cis-worker ran out of memory and restarted: check its restarts and `OOMKilled`, then raise `WORKER_MEMORY_LIMIT` ([Resources](#resources)).
 
-**Information for Bito support**
+<details>
+
+<summary>Information for Bito support</summary>
 
 Collect this, and remove anything sensitive before you send it:
 
@@ -5519,6 +6047,8 @@ done
 ```
 
 With the `bitoarch` CLI connected, `bitoarch diagnose` collects the deployment's diagnostics in one run.
+
+</details>
 
 ### Secrets and start-up
 
@@ -5578,3 +6108,5 @@ What this release does not support, and what to do instead.
 | The bundled MySQL reads passwords only on the first start, and the package has no backup or restore | Do not rotate its passwords in the secret. Take a dump before every upgrade ([Day-2 operations](#day-2-operations)). |
 | The commands-only `bitoarch` CLI in `bitoarch-cli/` is a preview: it cannot set up SSO, store Jira or docs connections, run `update-repos`, or change Git credentials or the LLM settings, and `self-update` does not update it | Configure those in the console or through the API ([Configure the platform](#configure-the-platform)). Take a newer CLI from the `bitoarch-cli/` folder of a newer package. |
 | Kustomize v5.1.0 or later is needed; an earlier one still builds, but the components do not see your `configMapGenerator` entries, so your sizes and `shared-settings`' copy of your settings would be left out without a warning | Use `kubectl` 1.31 or later, Argo CD 2.8 or later, or Flux v2.2.0 or later. `kubectl` 1.28 to 1.30 report Kustomize v5.0.4 and build the older way. No minimum Kubernetes version is stated. |
+
+© 2026 Bito Inc. All rights reserved. · For help, contact <support@bito.ai>
