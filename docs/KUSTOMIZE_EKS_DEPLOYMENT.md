@@ -124,7 +124,8 @@ Replace every placeholder, angle brackets included. The namespace in every examp
 | `<USER>`, `<PASSWORD>` | The user name and password of your container registry |
 | `<OLD_VERSION>` | The release you roll back to |
 | `<BASTION_HOST>`, `<INSTANCE_ID>`, `<KUBE_CONTEXT>` | Your bastion host, its EC2 instance ID and your kubectl context, where the guide reaches the cluster through them |
-| `<POD>`, `<JOB>`, `<DEPLOYMENT>`, `<STAGE>`, `<CLAIM>` | The name of the pod, Job, Deployment, stage or volume claim that a troubleshooting command looks at |
+| `<POD>`, `<CONTAINER>`, `<JOB>`, `<DEPLOYMENT>`, `<STAGE>`, `<CLAIM>` | The name of the pod, container, Job, Deployment, stage or volume claim that a troubleshooting command looks at |
+| `<INTEGRATION_ID>` | The `integration_id` that the Task Analyzer's Jira webhook setup returns |
 
 </details>
 
@@ -3867,10 +3868,10 @@ When a container restarted during the run, the script lists each one at the end 
 - When one of them is not Ready, the run stops with a `Stopped:` line, although every stage was applied. Read the log from before the restart, fix the cause, then run the same command again.
 
 ```bash
-kubectl -n ai-architect logs <pod> -c <container> --previous
+kubectl -n ai-architect logs <POD> -c <CONTAINER> --previous
 ```
 
-A Job's pod is gone when its node is removed, and `kubectl logs job/<job>` then shows nothing. Each Job also writes its log to the data volume, one file per attempt:
+A Job's pod is gone when its node is removed, and `kubectl logs job/<JOB>` then shows nothing. Each Job also writes its log to the data volume, one file per attempt:
 
 ```bash
 kubectl -n ai-architect exec deployment/ai-architect-config -c config -- ls -l /opt/bito/ai-architect/job-logs
@@ -5149,7 +5150,7 @@ The answer's `status` is `pending`, with a `callback_url` and an `integration_id
 3.  Record the id Jira shows with the integration:
 
 ```bash
-curl -X POST -H @auth-header -H 'Content-Type: application/json' -d '{"integration_id": <integration_id>, "webhook_id": "<the id Jira shows>"}' http://127.0.0.1:18080/api/v1/webhooks/add
+curl -X POST -H @auth-header -H 'Content-Type: application/json' -d '{"integration_id": <INTEGRATION_ID>, "webhook_id": "<the id Jira shows>"}' http://127.0.0.1:18080/api/v1/webhooks/add
 ```
 
 The answer's `status` is `linked`, and the list shows the webhook with that id.
@@ -5176,7 +5177,7 @@ kubectl -n ai-architect rollout restart deployment ai-architect-assistant-handle
 
 - A plugin setting: change `literals` of `bitoarch-plugin-task-analyzer-env` in the overlay and apply. The Deployments restart.
 - A key of the plugin's Secret, or a platform setting: with `reloader` the Deployments restart on the change; without it, run `kubectl -n ai-architect rollout restart deployment ai-architect-assistant-handler ai-architect-task-analyzer`.
-- To remove the plugin, first delete its webhook through the port-forward and header file of step 6: `curl -X DELETE -H @auth-header http://127.0.0.1:18080/api/v1/webhooks/<integration_id>`, with the `integration_id` the list shows. With Jira Cloud, a Jira administrator also deletes it in Jira. Then `kubectl delete -k aiarchitect/overlays/task-analyzer`. The database, its account, the Secret you created yourself, and the plugin's Kafka topics and Redis keys stay; `plugins/task-analyzer/README.md` lists each with the command that clears it.
+- To remove the plugin, first delete its webhook through the port-forward and header file of step 6: `curl -X DELETE -H @auth-header http://127.0.0.1:18080/api/v1/webhooks/<INTEGRATION_ID>`, with the `integration_id` the list shows. With Jira Cloud, a Jira administrator also deletes it in Jira. Then `kubectl delete -k aiarchitect/overlays/task-analyzer`. The database, its account, the Secret you created yourself, and the plugin's Kafka topics and Redis keys stay; `plugins/task-analyzer/README.md` lists each with the command that clears it.
 
 </details>
 
@@ -5525,7 +5526,7 @@ A rollback does not undo database schema changes. When the older release must no
     ```
 
 2.  Restore the backup with your usual tool. Skip this step when the older release can run on the newer schema.
-3.  Point the overlay's paths at the older package and apply it the same way as an install. Then resume the GitOps sync if you paused it.
+3.  Point the overlay's paths at the older package and apply it the same way as an install. The apply starts the platform only: with the plugins installed, apply each plugin's overlay again ([Install plugins](#install-plugins)), because step 1 stopped them. Then resume the GitOps sync if you paused it.
 
 **OR**
 
@@ -5714,7 +5715,7 @@ With the `bitoarch` CLI connected, `bitoarch diagnose` collects the deployment's
 | Symptom | Likely cause | Look at |
 |----|----|----|
 | The run stops at the ExternalSecret wait | Operator missing or older than 0.16.0; role ARN still a placeholder; wrong trust policy; a property missing; wrong Region; no egress | `kubectl -n ai-architect describe secretstore bitoarch-secrets-store` |
-| Pods in `CreateContainerConfigError` | `bitoarch-secrets` or one of its keys is missing | `kubectl -n ai-architect describe pod <pod>` |
+| Pods in `CreateContainerConfigError` | `bitoarch-secrets` or one of its keys is missing | `kubectl -n ai-architect describe pod <POD>` |
 | Bundled MySQL in `CreateContainerConfigError` | The `mysql-root-password` patch is missing | [Set up the database](#set-up-the-database) |
 | A secret change restarted nothing | Reloader is missing | Restart by hand ([Day-2 operations](#day-2-operations)) |
 | A pod is refused by the namespace | A container or patch of yours runs as root, or drops the package's security settings, under the `restricted` level | [Prerequisites](#before-you-begin) |
@@ -5723,18 +5724,18 @@ With the `bitoarch` CLI connected, `bitoarch diagnose` collects the deployment's
 
 | Symptom | Likely cause | Look at |
 |----|----|----|
-| `wait-for-mysql` loops | Wrong host or port; a security group blocks the pods | `kubectl -n ai-architect logs <pod> -c wait-for-mysql` |
+| `wait-for-mysql` loops | Wrong host or port; a security group blocks the pods | `kubectl -n ai-architect logs <POD> -c wait-for-mysql` |
 | The preflight Job failed | The log names the check and the fix | The preflight log; delete the Job and run again |
 | A schema Job failed | Missing rights for the migration account; `mysql-database` is not `code_intelligence` | `kubectl -n ai-architect logs job/ai-architect-db-migrate-<release>`, or its copy in `/opt/bito/ai-architect/job-logs` ([Deploy](#deploy)) |
-| `kubectl logs job/<job>` shows nothing | The Job's pod went with its node | The copy in `/opt/bito/ai-architect/job-logs` ([Deploy](#deploy)) |
+| `kubectl logs job/<JOB>` shows nothing | The Job's pod went with its node | The copy in `/opt/bito/ai-architect/job-logs` ([Deploy](#deploy)) |
 | The Temporal post-deploy Job fails | The worker does not start | `kubectl -n ai-architect logs deploy/ai-architect-worker` |
 
 ### Storage
 
 | Symptom | Likely cause | Look at |
 |----|----|----|
-| Claims stay `Pending` | Storage class or CSI driver missing | `kubectl -n ai-architect describe pvc <claim>` |
-| `ContainerCreating` with a mount error | No EFS mount target in the zone; port 2049 blocked; placeholder ids left | `kubectl -n ai-architect describe pod <pod>` |
+| Claims stay `Pending` | Storage class or CSI driver missing | `kubectl -n ai-architect describe pvc <CLAIM>` |
+| `ContainerCreating` with a mount error | No EFS mount target in the zone; port 2049 blocked; placeholder ids left | `kubectl -n ai-architect describe pod <POD>` |
 | The seed Job or preflight check P8 stops on the files' owner, or indexing fails with `detected dubious ownership` | The EFS access points do not use uid and gid 1000 | The storage class or access points ([Configure storage](#configure-storage)) |
 | `kubectl apply` fails on the claims | The storage component changed after the first apply | Keep the first choice |
 
@@ -5743,7 +5744,7 @@ With the `bitoarch` CLI connected, `bitoarch diagnose` collects the deployment's
 | Symptom | Likely cause | Look at |
 |----|----|----|
 | Apply refused on a Job (`field is immutable`) | The Job's pod template changed | Delete the Job of this release and run again |
-| The run stops after every stage was applied, naming restarted containers | A pod crashed during the run and came back, for example while the bundled MySQL moved to another node | `kubectl -n ai-architect logs <pod> -c <container> --previous` and the namespace's events |
+| The run stops after every stage was applied, naming restarted containers | A pod crashed during the run and came back, for example while the bundled MySQL moved to another node | `kubectl -n ai-architect logs <POD> -c <CONTAINER> --previous` and the namespace's events |
 | Nothing answers on the host | No IngressClass `nginx` (`alb` with `byo-ingress-alb`); wrong controller; no DNS record; with ALB, no certificate or no tagged subnets | `kubectl -n ai-architect describe ingress` |
 | `/mcp` certificate rejected | `ai-architect-mcp-tls` missing or issued for another name | The Secret |
 | Redirect loop or `http` addresses | TLS ends at a load balancer and `use-forwarded-headers` is off | The controller's settings |
