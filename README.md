@@ -191,7 +191,7 @@ AI Architect supports three deployment modes. Choose the option that fits your i
 |------|----------|--------------|
 | **Docker (Compose)** | Single-host deployments, evaluation, smaller teams | Docker Engine and Docker Compose. [Install Docker Desktop](https://docs.docker.com/compose/install) — includes both. |
 | **Kubernetes (Helm)** | Production deployments requiring high availability and horizontal scaling | A pre-configured Kubernetes cluster on your infrastructure. For testing in a single laptop or local machine, create a local cluster using KIND (Kubernetes in Docker) — see the [Kubernetes Deployment Guide](https://github.com/gitbito/ai-architect/blob/main/docs/KUBERNETES_DEPLOYMENT.md). |
-| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | From release 1.10.22: a Kustomize package from [Releases](https://github.com/gitbito/ai-architect/releases) or Bito's download site (see [Download the package](docs/KUSTOMIZE_EKS_DEPLOYMENT.md#download-the-package)), applied from your own overlay. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md). |
+| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | An Amazon EKS cluster, kubectl 1.31 or later (Kustomize v5.1.0 or later) and `yq` v4; release 1.10.22 or later. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md), which also says where to [download the package](docs/KUSTOMIZE_EKS_DEPLOYMENT.md#download-the-package). |
 
 ---
 
@@ -902,7 +902,6 @@ bitoarch update
 
 ## 12. Upgrading AI Architect
 
-
 Upgrade your AI Architect installation to the latest version while preserving your data and configuration.
 The upgrade process:
 *   Automatically detects your current version
@@ -932,7 +931,6 @@ bitoarch upgrade --version=1.8.0    # specific version
 * * *
 
 ### Option 2: Upgrade from external location
-
 
 If you need to run the upgrade from outside your installation directory (useful for **version 1.0.0**), use the `--old-path` parameter:
 
