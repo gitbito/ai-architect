@@ -253,7 +253,7 @@ aiarchitect/
 | `base/` | The platform: `infra/` (with the default sizes in `resources.env`), `db/` (schema Jobs), `app/` (five Deployments, Temporal, Services, two Ingresses), `post/` (Temporal post-deploy Job) |
 | `components/` | The optional pieces, each with a `README.md` |
 | `examples/overlays/eks-prod/` | A working overlay for EKS, with a README |
-| `kubectl/` | `apply-stages.sh` and its README |
+| `kubectl/` | `apply-stages.sh`, `seed-wingman.sh` (optional, for Argo CD and Flux: see [Choose where Wingman comes from](#choose-where-wingman-comes-from)) and the README |
 | `argocd/`, `flux/` | Examples for Argo CD and Flux |
 | `validate/` | `validate.sh` and its README |
 | `plugins/` | The plugin packages, one folder each, and `get-plugin.sh` ([Install plugins](#install-plugins)) |
@@ -393,6 +393,31 @@ A finished overlay is shown in [Complete overlay example](#complete-overlay-exam
 
 The pods read one Kubernetes Secret, `bitoarch-secrets`. Pick the setup that matches your environment and add its block to your overlay's `kustomization.yaml`. The steps to create the secret, the role or the policies are collapsed under each setup, for when you need them.
 
+> [!IMPORTANT]
+> The four AWS Secrets Manager setups need the **External Secrets Operator 0.16.0 or later** in the cluster. Only **Create the Secret yourself** works without it.
+
+<details>
+
+<summary>Check or install the External Secrets Operator</summary>
+
+Check that it runs and serves the `v1` API:
+
+```bash
+kubectl get pods -A -l app.kubernetes.io/name=external-secrets
+kubectl get crd secretstores.external-secrets.io -o jsonpath='{.spec.versions[*].name}{"\n"}'
+```
+
+The second command must list `v1`. To install it with Helm:
+
+```bash
+helm repo add external-secrets https://charts.external-secrets.io
+helm install external-secrets external-secrets/external-secrets --namespace external-secrets --create-namespace
+```
+
+See [Getting started](https://external-secrets.io/latest/introduction/getting-started/) in the operator's documentation for other options.
+
+</details>
+
 ### Choose your setup
 
 | Your environment | Setup |
@@ -409,7 +434,7 @@ The pods read one Kubernetes Secret, `bitoarch-secrets`. Pick the setup that mat
 
 Component `external-secrets` reads the secret `ai-architect/platform` with an IAM role and writes `bitoarch-secrets`.
 
-**You need:** the ARN of the role the operator uses, and the secret's Region.
+**You need:** the External Secrets Operator 0.16.0 or later in the cluster, the ARN of the role the operator uses, and the secret's Region.
 
 ##### Add to your overlay
 
@@ -561,7 +586,7 @@ kubectl -n ai-architect describe secretstore bitoarch-secrets-store
 
 Component `external-secrets` reads your secret, by its name or its full ARN, with an IAM role and writes `bitoarch-secrets`.
 
-**You need:** the ARN of the role the operator uses, the secret's Region, and the secret's name or ARN (`<SECRET_REF>`).
+**You need:** the External Secrets Operator 0.16.0 or later in the cluster, the ARN of the role the operator uses, the secret's Region, and the secret's name or ARN (`<SECRET_REF>`).
 
 ##### Add to your overlay
 
@@ -756,7 +781,7 @@ kubectl -n ai-architect describe secretstore bitoarch-secrets-store
 
 Component `external-secrets` reads a secret held in another AWS account, `<SECRET_ACCOUNT_ID>`, with an IAM role of the cluster's account. A name only resolves in the role's own account, so the secret is referenced by its full ARN.
 
-**You need:** the ARN of the role the operator uses, the secret's full ARN, and the secret's Region.
+**You need:** the External Secrets Operator 0.16.0 or later in the cluster, the ARN of the role the operator uses, the secret's full ARN, and the secret's Region.
 
 ##### Add to your overlay
 
@@ -960,7 +985,7 @@ kubectl -n ai-architect describe secretstore bitoarch-secrets-store
 
 Component `external-secrets` reads the secret with the External Secrets Operator's own AWS credentials, for clusters without an IAM OIDC provider, such as EKS Pod Identity only. No role is set on the package's ServiceAccount.
 
-**You need:** the secret's Region, and an operator that already has AWS credentials allowed to read the secret.
+**You need:** the External Secrets Operator 0.16.0 or later in the cluster, with AWS credentials allowed to read the secret, and the secret's Region.
 
 > [!IMPORTANT]
 > The operator's own credentials serve every SecretStore in the cluster that has no `auth` block, not only this namespace's.
@@ -2464,9 +2489,9 @@ Concurrency
 
 Indexing and LLM activities that run at once.
 
-Node memory
+Indexer memory
 
-Heap of the Node.js indexer in cis-worker.
+cis-worker's memory limit, the indexer's heap and the largest repository indexed.
 
 SSO
 
@@ -2741,6 +2766,16 @@ The value is `"false"`.
 
 Set the CPU and memory of each service and the size of each volume. Each value is one line in the entry `bitoarch-resources` of your overlay; a key you leave out keeps its default.
 
+### Hardware specifications
+
+From the [hardware specifications](https://docs.bito.ai/ai-architect/installation/install-ai-architect-self-hosted#hardware-specifications). Each tier has ready requests and limits, and a calculator, under [Add it to your overlay](#add-it-to-your-overlay-6).
+
+| Tier       | Repositories | vCPU      | Memory  | Storage   |
+|------------|--------------|-----------|---------|-----------|
+| Minimum    | up to 25     | 12 cores  | 24 GB   | 500 GB    |
+| Ideal      | 25 – 100     | 16 cores  | 48 GB   | 1.5 TB    |
+| Enterprise | 100+         | 32+ cores | 128+ GB | 2 – 4 TB+ |
+
 ### Add the component
 
 The component `resources` copies the lines of `bitoarch-resources` into the pods and volume claims. The example overlay already lists it, with an empty entry. If your overlay does not, add both:
@@ -2760,7 +2795,9 @@ configMapGenerator:
 
 Without the component, the lines change nothing and the validator warns (check V14). To keep the sizes in a file, replace `literals:` with `envs: [resources.env]` and put the `KEY=value` lines in `resources.env` next to `kustomization.yaml`.
 
-### Settings
+<details>
+
+<summary>Every key and its package default</summary>
 
 All keys go in `bitoarch-resources`, except the heap, which goes in `bitoarch-env-all`.
 
@@ -2790,13 +2827,21 @@ All keys go in `bitoarch-resources`, except the heap, which goes in `bitoarch-en
 | `MYSQL_STORAGE_SIZE` | Claim `bitoarch-mysql-data` of the bundled MySQL | 10Gi |
 | `CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB` | Heap of the Node.js indexer that cis-worker runs for the basic index of each repository, in MB. Keep it at or below the worker's memory limit less a quarter, at least 1024 MB. | 5120 |
 
-At the defaults, all requests together come to 4 CPU and 4.5Gi, or 4.5 CPU and 5.5Gi with the bundled MySQL; your nodes need that much free, or pods stay `Pending`. Services other than cis-worker have no limit: they may use what their node has free. A limit for one of them is a patch, as in the second example below.
+At the defaults, all requests together come to 4 CPU and 4.5Gi, or 4.5 CPU and 5.5Gi with the bundled MySQL; your nodes need that much free, or pods stay `Pending`. Services other than cis-worker have no limit: they may use what their node has free. A limit for one of them is a patch, as under [Limits](#add-it-to-your-overlay-6).
+
+</details>
 
 ### Add it to your overlay
 
-#### Larger volumes
+Pick your hardware tier in both parts, or let the calculator work out sizes for your cluster. Merge the entries into your overlay's `configMapGenerator:` and `patches:`.
 
-Every volume claim larger, for many repositories, long histories and the bundled MySQL:
+#### Requests and volume sizes
+
+The entry `bitoarch-resources` holds every request, every volume size and cis-worker's memory limit. Ideal and Enterprise also raise the indexer's heap in `bitoarch-env-all` to match that limit.
+
+##### Minimum
+
+Up to 25 repositories, on 12 vCPU, 24 GB of memory and 500 GB of storage for AI Architect.
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -2805,22 +2850,80 @@ configMapGenerator:
   - name: bitoarch-resources
     behavior: merge
     literals:
-      - DATA_STORAGE_SIZE=500Gi
-      - WINGMAN_STORAGE_SIZE=20Gi
-      - BACKUPS_STORAGE_SIZE=100Gi
+      - CONFIG_CPU_REQUEST=250m
+      - CONFIG_MEMORY_REQUEST=256Mi
+      - MANAGER_CPU_REQUEST=1000m
+      - MANAGER_MEMORY_REQUEST=1Gi
+      - PROVIDER_CPU_REQUEST=2000m
+      - PROVIDER_MEMORY_REQUEST=2Gi
+      - TRACKER_CPU_REQUEST=250m
+      - TRACKER_MEMORY_REQUEST=256Mi
+      - WORKER_CPU_REQUEST=4000m
+      - WORKER_MEMORY_REQUEST=4Gi
+      - WORKER_MEMORY_LIMIT=7Gi
+      - TEMPORAL_CPU_REQUEST=500m
+      - TEMPORAL_MEMORY_REQUEST=1Gi
+      - MYSQL_CPU_REQUEST=1000m        # bundled MySQL only
+      - MYSQL_MEMORY_REQUEST=2Gi       # bundled MySQL only
+      - DATA_STORAGE_SIZE=300Gi
+      - WINGMAN_STORAGE_SIZE=10Gi
+      - BACKUPS_STORAGE_SIZE=50Gi
       - TEMP_STORAGE_SIZE=50Gi
       - LOGS_STORAGE_SIZE=20Gi
-      - INSIGHTS_STORAGE_SIZE=100Gi
-      - MYSQL_STORAGE_SIZE=100Gi     # bundled MySQL only
+      - INSIGHTS_STORAGE_SIZE=20Gi
+      - MYSQL_STORAGE_SIZE=50Gi        # bundled MySQL only
 ```
 
-Set sizes before the first apply when you can. A claim can only grow later, and only when its storage class allows volume expansion (`allowVolumeExpansion: true`). With `storage-eks-static`, the same lines also set each volume's capacity.
+Requests come to 9 CPU and 10.5Gi, or 8 CPU and 8.5Gi without the bundled MySQL. The indexer's heap keeps its default, 5120 MB.
 
 **OR**
 
-#### Higher memory and limits
+##### Ideal
 
-More memory for cis-worker and its indexer, and limits on cis-provider (the MCP endpoint) and the bundled MySQL:
+25 to 100 repositories, on 16 vCPU, 48 GB of memory and 1.5 TB of storage for AI Architect.
+
+*File:* `aiarchitect/overlays/prod/kustomization.yaml`
+
+```yaml
+configMapGenerator:
+  - name: bitoarch-env-all
+    behavior: merge
+    literals:
+      - CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB=9216   # 12Gi less a quarter
+  - name: bitoarch-resources
+    behavior: merge
+    literals:
+      - CONFIG_CPU_REQUEST=500m
+      - CONFIG_MEMORY_REQUEST=512Mi
+      - MANAGER_CPU_REQUEST=2000m
+      - MANAGER_MEMORY_REQUEST=2Gi
+      - PROVIDER_CPU_REQUEST=2000m
+      - PROVIDER_MEMORY_REQUEST=4Gi
+      - TRACKER_CPU_REQUEST=250m
+      - TRACKER_MEMORY_REQUEST=512Mi
+      - WORKER_CPU_REQUEST=4000m
+      - WORKER_MEMORY_REQUEST=8Gi
+      - WORKER_MEMORY_LIMIT=12Gi
+      - TEMPORAL_CPU_REQUEST=1000m
+      - TEMPORAL_MEMORY_REQUEST=2Gi
+      - MYSQL_CPU_REQUEST=2000m        # bundled MySQL only
+      - MYSQL_MEMORY_REQUEST=2Gi       # bundled MySQL only
+      - DATA_STORAGE_SIZE=1000Gi
+      - WINGMAN_STORAGE_SIZE=20Gi
+      - BACKUPS_STORAGE_SIZE=200Gi
+      - TEMP_STORAGE_SIZE=100Gi
+      - LOGS_STORAGE_SIZE=50Gi
+      - INSIGHTS_STORAGE_SIZE=50Gi
+      - MYSQL_STORAGE_SIZE=100Gi       # bundled MySQL only
+```
+
+Requests come to 11.75 CPU and 19Gi, or 9.75 CPU and 17Gi without the bundled MySQL.
+
+**OR**
+
+##### Enterprise
+
+More than 100 repositories, on 32 vCPU or more, 128 GB of memory or more and 2 to 4 TB of storage for AI Architect.
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -2833,36 +2936,241 @@ configMapGenerator:
   - name: bitoarch-resources
     behavior: merge
     literals:
-      - WORKER_MEMORY_REQUEST=8Gi
+      - CONFIG_CPU_REQUEST=500m
+      - CONFIG_MEMORY_REQUEST=1Gi
+      - MANAGER_CPU_REQUEST=4000m
+      - MANAGER_MEMORY_REQUEST=4Gi
+      - PROVIDER_CPU_REQUEST=4000m
+      - PROVIDER_MEMORY_REQUEST=12Gi
+      - TRACKER_CPU_REQUEST=500m
+      - TRACKER_MEMORY_REQUEST=1Gi
+      - WORKER_CPU_REQUEST=8000m
+      - WORKER_MEMORY_REQUEST=16Gi
       - WORKER_MEMORY_LIMIT=24Gi
-      - PROVIDER_MEMORY_REQUEST=2Gi
-      - MYSQL_MEMORY_REQUEST=2Gi
+      - TEMPORAL_CPU_REQUEST=2000m
+      - TEMPORAL_MEMORY_REQUEST=4Gi
+      - MYSQL_CPU_REQUEST=2000m        # bundled MySQL only
+      - MYSQL_MEMORY_REQUEST=4Gi       # bundled MySQL only
+      - DATA_STORAGE_SIZE=1500Gi
+      - WINGMAN_STORAGE_SIZE=20Gi
+      - BACKUPS_STORAGE_SIZE=300Gi
+      - TEMP_STORAGE_SIZE=100Gi
+      - LOGS_STORAGE_SIZE=50Gi
+      - INSIGHTS_STORAGE_SIZE=100Gi
+      - MYSQL_STORAGE_SIZE=200Gi       # bundled MySQL only
+```
 
+Requests come to 21 CPU and 42Gi, or 19 CPU and 38Gi without the bundled MySQL. For more storage, raise `DATA_STORAGE_SIZE` first: it holds the repositories and their indexes.
+
+Set the volume sizes before the first apply when you can. A claim can only grow later, and only when its storage class allows volume expansion (`allowVolumeExpansion: true`). With `storage-eks-static`, the same lines also set each volume's capacity.
+
+#### Limits
+
+The entry has one limit, cis-worker's memory (`WORKER_MEMORY_LIMIT`, set with the requests). The other limits are patches.
+
+##### Minimum
+
+*File:* `aiarchitect/overlays/prod/kustomization.yaml`
+
+```yaml
 patches:
-  # cis-provider: limits for the MCP endpoint
+  - target:
+      kind: Deployment
+      name: ai-architect-config
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "500m", memory: 512Mi}
+  - target:
+      kind: Deployment
+      name: ai-architect-manager
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "2000m", memory: 2Gi}
   - target:
       kind: Deployment
       name: ai-architect-provider
     patch: |-
       - op: add
         path: /spec/template/spec/containers/0/resources/limits
-        value:
-          cpu: "4"
-          memory: 8Gi
-  # Bundled MySQL
+        value: {cpu: "4000m", memory: 3Gi}
   - target:
+      kind: Deployment
+      name: ai-architect-tracker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "500m", memory: 512Mi}
+  - target:
+      kind: Deployment
+      name: ai-architect-worker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "8000m"          # memory limit: WORKER_MEMORY_LIMIT above
+  - target:
+      kind: StatefulSet
+      name: ai-architect-temporal
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "1000m", memory: 2Gi}
+  - target:  # bundled MySQL only
       kind: Deployment
       name: ai-architect-mysql
     patch: |-
       - op: add
         path: /spec/template/spec/containers/0/resources/limits
-        value:
-          cpu: "4"
-          memory: 8Gi
+        value: {cpu: "2000m", memory: 3Gi}
 ```
 
-- **Worker and indexer.** cis-worker builds the basic index of each repository with a Node.js indexer. A repository that is too large for its heap stops with `JavaScript heap out of memory` in the worker's log. Raise `WORKER_MEMORY_LIMIT` and `CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB` together: the worker lowers a heap above its limit less a quarter (at least 1024 MB), and a higher limit alone leaves the heap at 5120 MB. Pairs: 10Gi and 7680, 12Gi and 9216, 16Gi and 12288, 24Gi and 18432.
-- **cis-provider and MySQL.** The entry has no limit keys for them, so the limits are patches. Keep each limit at or above the service's request; Kubernetes refuses a pod whose request is above its limit. The bundled MySQL's buffer pool is fixed at 1G in its `my.cnf`, so a higher limit caps MySQL's memory; it does not give it more cache.
+Memory limits come to 18Gi, or 15Gi without the bundled MySQL, within three quarters of the tier's memory.
+
+**OR**
+
+##### Ideal
+
+*File:* `aiarchitect/overlays/prod/kustomization.yaml`
+
+```yaml
+patches:
+  - target:
+      kind: Deployment
+      name: ai-architect-config
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "1000m", memory: 1Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-manager
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "4000m", memory: 4Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-provider
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "4000m", memory: 8Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-tracker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "500m", memory: 1Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-worker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "8000m"          # memory limit: WORKER_MEMORY_LIMIT above
+  - target:
+      kind: StatefulSet
+      name: ai-architect-temporal
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "2000m", memory: 4Gi}
+  - target:  # bundled MySQL only
+      kind: Deployment
+      name: ai-architect-mysql
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "4000m", memory: 4Gi}
+```
+
+Memory limits come to 34Gi, or 30Gi without the bundled MySQL, within three quarters of the tier's memory.
+
+**OR**
+
+##### Enterprise
+
+*File:* `aiarchitect/overlays/prod/kustomization.yaml`
+
+```yaml
+patches:
+  - target:
+      kind: Deployment
+      name: ai-architect-config
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "1000m", memory: 2Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-manager
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "8000m", memory: 8Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-provider
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "8000m", memory: 24Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-tracker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "1000m", memory: 2Gi}
+  - target:
+      kind: Deployment
+      name: ai-architect-worker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "16000m"          # memory limit: WORKER_MEMORY_LIMIT above
+  - target:
+      kind: StatefulSet
+      name: ai-architect-temporal
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "4000m", memory: 8Gi}
+  - target:  # bundled MySQL only
+      kind: Deployment
+      name: ai-architect-mysql
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits
+        value: {cpu: "4000m", memory: 8Gi}
+```
+
+Memory limits come to 76Gi, or 68Gi without the bundled MySQL, within three quarters of the tier's memory.
+
+Each limit must be at least its request, or Kubernetes refuses the pod; the validator reports it first (check V14). The bundled MySQL's buffer pool is fixed at 1G in its `my.cnf`, so its limit caps MySQL's memory; it does not give it more cache.
+
+<details>
+
+<summary>Calculator</summary>
+
+Enter the nodes and disk that AI Architect may use, not capacity kept for other workloads: the calculator sizes it to all of what you enter. It starts from the largest tier your cluster reaches, scales it to your cluster, keeps each pod within one node, and writes both parts for your overlay. At a tier's own CPU, memory and disk, with one worker, it gives that tier's values.
+
+More than one cis-worker replica indexes repositories in parallel; the replicas share the volumes. Every size then shrinks by the same factor so the extra workers fit, the worker gets `spec.replicas` in its patch, and on several nodes the workers are spread across them. Keep each worker at 7Gi or more for large repositories.
+
+vCPU per nodeMemory per node (GiB)Nodescis-worker replicasDisk for AI Architect (GiB)
+
+Bundled MySQL
+
+*File:* `aiarchitect/overlays/prod/kustomization.yaml`
+
+```yaml
+```
+
+</details>
+
+The nodes that run AI Architect need the requests free in total, and one node must also hold cis-worker's memory limit. If a repository is larger than 5 GB, add half again to the memory and storage values, and raise `CIS_REPO_SIZE_LIMIT` ([Indexing](#indexing)).
 
 #### Check the build
 
@@ -3018,11 +3326,13 @@ Only `TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY` and `CIS_LLM_CONCURRENCY_FACTOR`
 
 </details>
 
-## Node memory
+## Indexer memory
 
-cis-worker indexes a repository with a Node.js indexer whose heap is kept inside the worker's memory limit. Pick the worker's memory limit and add its block to your overlay's `kustomization.yaml`; the heap is set to match. Each pair assumes one indexer at a time. With [parallel indexing](#concurrency), every indexer holds its own heap, so size the limit for all of them: memory limit ≥ indexers × heap ÷ 0.75.
+cis-worker indexes each repository with a Node.js indexer, whose heap is kept inside the worker's memory limit, and skips a repository larger than the repository size limit. Size both for the repositories you index and add the blocks to your overlay's `kustomization.yaml`.
 
-### Add it to your overlay
+### Memory limit and heap
+
+Pick the worker's memory limit; the heap is set to match. Each pair assumes one indexer at a time. With [parallel indexing](#concurrency), every indexer holds its own heap, so size the limit for all of them: memory limit ≥ indexers × heap ÷ 0.75.
 
 **You need:** the component `resources` in your overlay, listed under `components:` as `- ../../bito-ai-architect-kustomize-<VERSION>-<ARCH>/components/resources`.
 
@@ -3085,6 +3395,28 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n 'CIS_MODULE_BASIC_INDEX_NO
 kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "Deployment" and .metadata.name == "ai-architect-worker") | .spec.template.spec.containers[0].resources.limits.memory'
 ```
 
+### Repository size limit
+
+cis-config and cis-manager skip a repository larger than `CIS_REPO_SIZE_LIMIT`, 5 GiB by default, with the reason "Repository size exceeds limit". To index larger repositories, raise the limit, and raise the worker's memory limit and heap above with it: a larger repository needs a larger heap.
+
+*File:* `aiarchitect/overlays/prod/kustomization.yaml`
+
+```yaml
+configMapGenerator:
+  - name: bitoarch-env-all
+    behavior: merge
+    literals:
+      - CIS_REPO_SIZE_LIMIT=10737418240   # 10 GiB, in bytes; package default 5 GiB
+```
+
+The value is in bytes: 10 GiB is `10737418240`, 20 GiB is `21474836480`.
+
+#### Check the build
+
+```bash
+kubectl kustomize aiarchitect/overlays/prod | grep -n 'CIS_REPO_SIZE_LIMIT:'
+```
+
 ### Reference
 
 <details>
@@ -3095,6 +3427,7 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "Deployment" a
 |----|----|
 | `JavaScript heap out of memory` in the worker's log | The heap is too small for the repository. |
 | The worker pod restarts with the reason `OOMKilled` | The worker ran past its memory limit. Raise the limit, or lower `TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY` so fewer indexers run at once. |
+| A repository is skipped with "Repository size exceeds limit" | It is larger than `CIS_REPO_SIZE_LIMIT`. |
 
 </details>
 
@@ -3106,6 +3439,7 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "Deployment" a
 |----|----|----|
 | `CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB` | Heap of the Node.js indexer that cis-worker starts for the basic index of each repository, in MB. The worker passes it to the indexer as `--max-old-space-size`, after lowering it to its memory limit less a quarter, at least 1024 MB: at the default limit of 7Gi that ceiling is 5376 MB. Raising only the limit leaves the heap at 5120 MB; raising only the heap stops at the ceiling. **Not the same as:** `NODE_MAX_OLD_SPACE_SIZE`, which does not set the indexer's heap. | **Type:** Integer (MB); **Default:** `5120`; **Valid values:** A whole number above 0; anything else keeps 5120; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
 | `WORKER_MEMORY_LIMIT` | Hard memory cap of cis-worker, in the entry `bitoarch-resources`. Every indexer the worker runs at once shares it. | **Type:** Memory quantity; **Default:** `7Gi`; **Valid values:** A memory quantity at or above `WORKER_MEMORY_REQUEST`; **Set in:** `bitoarch-resources` |
+| `CIS_REPO_SIZE_LIMIT` | The largest repository AI Architect indexes, in bytes. A larger repository is skipped with the reason "Repository size exceeds limit". | **Type:** Integer (bytes); **Default:** `5368709120` (5 GiB); **Valid values:** A whole number of bytes above 0; anything else falls back to 5 GiB; **Set in:** `bitoarch-env-all`; **Read by:** cis-config and cis-manager |
 
 </details>
 
@@ -3548,7 +3882,7 @@ kubectl -n ai-architect exec deployment/ai-architect-config -c config -- cat /op
 
 #### Argo CD
 
-1.  Add `wingman-image` to `components:` ([Choose where Wingman comes from](#create-the-overlay)). Without it, the Wingman seed Job waits for a copy Argo CD does not stream, and wave 0 fails.
+1.  Add `wingman-image` to `components:` ([Choose where Wingman comes from](#create-the-overlay)). Without it, Argo CD does not stream the Wingman copy: run `bash kubectl/seed-wingman.sh ../overlays/prod ai-architect` from the package folder within ten minutes of each sync that creates a new seed Job, or wave 0 fails.
 2.  Add `ordering-argocd` as the **last** entry of `components:`. It maps the five stages to sync waves 0 to 4 and keeps the volume claims on prune and delete.
 3.  Copy `argocd/application.yaml` from the package and set `repoURL`, `targetRevision`, `path`, `destination.namespace`, `metadata.namespace` and `project`.
 4.  Create the namespace first; the Application does not create it.
@@ -3565,7 +3899,7 @@ kubectl apply -f application.yaml
 
 #### Flux
 
-1.  Add `wingman-image` to your overlay's `components:` ([Choose where Wingman comes from](#create-the-overlay)). Without it, the Wingman seed Job waits for a copy Flux does not stream, and `ai-architect-infra` fails.
+1.  Add `wingman-image` to your overlay's `components:` ([Choose where Wingman comes from](#create-the-overlay)). Without it, Flux does not stream the Wingman copy: run `bash kubectl/seed-wingman.sh ../overlays/prod ai-architect` from the package folder within ten minutes of each reconcile that creates a new seed Job, or `ai-architect-infra` fails.
 2.  Copy `flux/` from the package into your repository. Do not add `ordering-argocd`.
 3.  In each `stages/<stage>/kustomization.yaml`, change `../../../examples/overlays/eks-prod` to the path of your overlay.
 4.  In `kustomizations.yaml`, replace `ai-architect-deploy`, `flux-system` and each `path`.
@@ -4097,7 +4431,7 @@ MCP clients connect to cis-provider through the Ingress `ai-architect-mcp-ingres
 https://<YOUR_HOST>/mcp
 ```
 
-A client reaches it from any network where `<YOUR_HOST>` resolves to your ingress controller's load balancer and the load balancer accepts the connection. With `byo-ingress-alb` the load balancer is internal, so clients need a path into the VPC, such as a VPN or a peered network. The certificate must be valid for `<YOUR_HOST>`.
+A client reaches it from any network where `<YOUR_HOST>` resolves to your ingress controller's load balancer and the load balancer accepts the connection. With the internal `byo-ingress-alb` setup, the default, clients need a path into the VPC, such as a VPN or a peered network. The certificate must be valid for `<YOUR_HOST>`.
 
 Check from a developer's machine:
 
@@ -5070,7 +5404,6 @@ configMapGenerator:
     behavior: merge
     literals:
       - LOG_LEVEL=debug
-      - CIS_REPO_LIMIT=200
   - name: bitoarch-resources
     behavior: merge
     literals: []
