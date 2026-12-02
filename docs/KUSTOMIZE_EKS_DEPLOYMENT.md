@@ -443,6 +443,8 @@ patches:
 
 Only when `bundled-mysql` is in `components:`. It maps the root password, which the component does not map by default.
 
+Add these entries to the lists your overlay already has: don't start a second `patches:` key, or the parser keeps only one list.
+
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
 ```yaml
@@ -464,10 +466,10 @@ patches:
 ##### Check the build
 
 ```bash
-kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1'
+kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|<[A-Z_]+>'
 ```
 
-No output means the package's placeholder role and Region are replaced.
+No output means the package's placeholder role and Region are replaced, and no `<PLACEHOLDER>` from this guide is left. If your Region is `us-east-1`, read the matching lines instead.
 
 <details>
 
@@ -477,17 +479,17 @@ The package's script writes the secret document. By default it prepares it for t
 
 ```bash
 cd aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/components/external-secrets/example-secret
-bash generate-platform-secret.sh
+bash generate-platform-secret.sh --output ~/platform-secret.json
 ```
 
-Replace every `REPLACE_ME` in `platform-secret.json`, then create the secret and delete the file:
+Replace every `REPLACE_ME` in `~/platform-secret.json`, then create the secret and delete the file:
 
 ```bash
-aws secretsmanager create-secret --region <REGION> --name ai-architect/platform --secret-string file://platform-secret.json
-rm -f platform-secret.json platform-secret.json.backup-*
+aws secretsmanager create-secret --region <REGION> --name ai-architect/platform --secret-string "file://$HOME/platform-secret.json"
+rm -f ~/platform-secret.json ~/platform-secret.json.backup-*
 ```
 
-The keys the secret must hold are listed under [Secret keys](#provide-secrets) at the end of this page.
+The keys the secret must hold are listed in the **Secret keys** table under [Reference](#reference) in this step.
 
 </details>
 
@@ -618,6 +620,8 @@ The `replacements` block writes `<SECRET_REF>` into `remoteRef.key` of every ent
 
 Only when `bundled-mysql` is in `components:`. The `replacements` block above also sets this entry's `key`.
 
+Add these entries to the lists your overlay already has: don't start a second `patches:` key, or the parser keeps only one list.
+
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
 ```yaml
@@ -639,7 +643,7 @@ patches:
 ##### Check the build
 
 ```bash
-kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1'
+kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|<[A-Z_]+>'
 kubectl kustomize aiarchitect/overlays/prod | grep -c 'key: ai-architect/platform'
 ```
 
@@ -653,14 +657,14 @@ The package's script writes the secret document. By default it prepares it for t
 
 ```bash
 cd aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/components/external-secrets/example-secret
-bash generate-platform-secret.sh
+bash generate-platform-secret.sh --output ~/platform-secret.json
 ```
 
-Replace every `REPLACE_ME` in `platform-secret.json`, then create the secret under your name and delete the file. `create-secret` prints the secret's ARN.
+Replace every `REPLACE_ME` in `~/platform-secret.json`, then create the secret under your name and delete the file. `create-secret` prints the secret's ARN.
 
 ```bash
-aws secretsmanager create-secret --region <REGION> --name <SECRET_NAME> --secret-string file://platform-secret.json
-rm -f platform-secret.json platform-secret.json.backup-*
+aws secretsmanager create-secret --region <REGION> --name <SECRET_NAME> --secret-string "file://$HOME/platform-secret.json"
+rm -f ~/platform-secret.json ~/platform-secret.json.backup-*
 ```
 
 To read the ARN of an existing secret:
@@ -811,6 +815,8 @@ If your overlay already has `patches:`, `configMapGenerator:` or `replacements:`
 
 Only when `bundled-mysql` is in `components:`. The `replacements` block above also sets this entry's `key`.
 
+Add these entries to the lists your overlay already has: don't start a second `patches:` key, or the parser keeps only one list.
+
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
 ```yaml
@@ -832,7 +838,7 @@ patches:
 ##### Check the build
 
 ```bash
-kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1'
+kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|<[A-Z_]+>'
 kubectl kustomize aiarchitect/overlays/prod | grep -c 'key: ai-architect/platform'
 ```
 
@@ -841,6 +847,8 @@ The first prints nothing, the second prints `0`.
 <details>
 
 <summary>Set up cross-account access</summary>
+
+Do step 1 first, then create the secret and the IAM role below, then steps 2 and 3: AWS refuses a resource policy or key policy whose principal role does not exist yet.
 
 1.  In the secret's account, encrypt the secret with a customer-managed KMS key `<KMS_KEY_ARN>`. The default key `aws/secretsmanager` cannot be used from another account.
 2.  Attach a resource policy to the secret that lets your role read it:
@@ -875,14 +883,14 @@ The package's script writes the secret document. By default it prepares it for t
 
 ```bash
 cd aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/components/external-secrets/example-secret
-bash generate-platform-secret.sh
+bash generate-platform-secret.sh --output ~/platform-secret.json
 ```
 
-Replace every `REPLACE_ME` in `platform-secret.json`. In the secret's account, create the secret with the customer-managed key, then delete the file. `create-secret` prints the secret's ARN.
+Replace every `REPLACE_ME` in `~/platform-secret.json`. In the secret's account, create the secret with the customer-managed key, then delete the file. `create-secret` prints the secret's ARN.
 
 ```bash
-aws secretsmanager create-secret --region <REGION> --name <SECRET_NAME> --kms-key-id <KMS_KEY_ARN> --secret-string file://platform-secret.json
-rm -f platform-secret.json platform-secret.json.backup-*
+aws secretsmanager create-secret --region <REGION> --name <SECRET_NAME> --kms-key-id <KMS_KEY_ARN> --secret-string "file://$HOME/platform-secret.json"
+rm -f ~/platform-secret.json ~/platform-secret.json.backup-*
 ```
 
 </details>
@@ -998,6 +1006,8 @@ The secret is read as `ai-architect/platform`. For another name or an ARN, also 
 
 Only when `bundled-mysql` is in `components:`.
 
+Add these entries to the lists your overlay already has: don't start a second `patches:` key, or the parser keeps only one list.
+
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
 ```yaml
@@ -1019,7 +1029,7 @@ patches:
 ##### Check the build
 
 ```bash
-kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|serviceAccountRef'
+kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|serviceAccountRef|<[A-Z_]+>'
 ```
 
 No output means the Region is set and the SecretStore uses the operator's own credentials.
@@ -1053,14 +1063,14 @@ The package's script writes the secret document. By default it prepares it for t
 
 ```bash
 cd aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/components/external-secrets/example-secret
-bash generate-platform-secret.sh
+bash generate-platform-secret.sh --output ~/platform-secret.json
 ```
 
-Replace every `REPLACE_ME` in `platform-secret.json`, then create the secret and delete the file:
+Replace every `REPLACE_ME` in `~/platform-secret.json`, then create the secret and delete the file:
 
 ```bash
-aws secretsmanager create-secret --region <REGION> --name ai-architect/platform --secret-string file://platform-secret.json
-rm -f platform-secret.json platform-secret.json.backup-*
+aws secretsmanager create-secret --region <REGION> --name ai-architect/platform --secret-string "file://$HOME/platform-secret.json"
+rm -f ~/platform-secret.json ~/platform-secret.json.backup-*
 ```
 
 </details>
@@ -1080,7 +1090,7 @@ Nothing. Leave `external-secrets` out of `components:`.
 
 ##### Before the first apply
 
-Create `bitoarch-secrets` in namespace `ai-architect` with every key listed under [Secret keys](#provide-secrets) at the end of this page. The seven keys that may be empty must still exist. With the bundled MySQL, also add `mysql-root-password`.
+Create `bitoarch-secrets` in namespace `ai-architect` with every key listed in the **Secret keys** table under [Reference](#reference) in this step. The seven keys that may be empty must still exist. With the bundled MySQL, also add `mysql-root-password`.
 
 <details>
 
@@ -1090,18 +1100,18 @@ The package's script writes every key into one JSON file, with random values. By
 
 ```bash
 cd aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/components/external-secrets/example-secret
-bash generate-platform-secret.sh
+bash generate-platform-secret.sh --output ~/platform-secret.json
 ```
 
-Replace every `REPLACE_ME` in `platform-secret.json`, then create the Secret from it and delete the files. This needs `jq`.
+Replace every `REPLACE_ME` in `~/platform-secret.json`, then create the Secret from it and delete the files. This needs `jq`.
 
 ```bash
-jq -r 'to_entries[] | "\(.key)=\(.value)"' platform-secret.json > platform-secret.env
-kubectl -n ai-architect create secret generic bitoarch-secrets --from-env-file=platform-secret.env
-rm -f platform-secret.json platform-secret.json.backup-* platform-secret.env
+(umask 077 && mkdir ~/platform-secret && jq -r 'keys[]' ~/platform-secret.json | while read -r k; do jq -j --arg k "$k" '.[$k]' ~/platform-secret.json > ~/platform-secret/"$k"; done)
+kubectl -n ai-architect create secret generic bitoarch-secrets --from-file="$HOME/platform-secret/"
+rm -rf ~/platform-secret ~/platform-secret.json ~/platform-secret.json.backup-*
 ```
 
-A value that spans several lines, such as a `git-app-private-key`, cannot go through an env file. Leave it empty in the file and add it afterwards with `--from-file`.
+Each key becomes one file, so a value that spans several lines, such as a `git-app-private-key`, keeps its line breaks.
 
 </details>
 
@@ -1213,7 +1223,9 @@ If you use `storage-eks`, list `bundled-mysql` before it, so `storage-eks` can s
 
 ##### With AWS Secrets Manager, also add
 
-Only when `external-secrets` is in `components:`. It maps the root password, which that component does not map by default. Without it, MySQL stays in `CreateContainerConfigError`.
+Only when `external-secrets` is in `components:`, and only if you did not already add this patch in [Provide secrets](#provide-secrets): adding it twice gives a duplicate `secretKey`. It maps the root password, which that component does not map by default. Without it, MySQL stays in `CreateContainerConfigError`.
+
+Add these entries to the lists your overlay already has: don't start a second `patches:` key, or the parser keeps only one list.
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -2046,7 +2058,7 @@ No output means your host and certificate are set on both Ingresses.
 1.  The AWS Load Balancer Controller, installed before the first apply, at a release that supports `transforms` (v3.0.0 does), and an IngressClass named `alb` that it serves. To use another class name, patch `ingressClassName` on both Ingresses.
 2.  Subnets the controller can find: tagged `kubernetes.io/role/internal-elb` for `internal`, or `kubernetes.io/role/elb` for `internet-facing`, or named with `alb.ingress.kubernetes.io/subnets` on both Ingresses.
 3.  An ACM certificate for `<YOUR_HOST>`. Without a valid certificate the controller cannot create the HTTPS listener.
-4.  After the apply, a DNS record for `<YOUR_HOST>` that points at the load balancer's address, shown by `kubectl -n ai-architect get ingress ai-architect-ingress`.
+4.  After the apply, a DNS record for `<YOUR_HOST>` that points at the load balancer's address, shown by `kubectl -n ai-architect get ingress ai-architect-mcp-ingress`.
 
 </details>
 
@@ -2058,7 +2070,7 @@ No output means your host and certificate are set on both Ingresses.
 - The services serve at their root. Each `/api/<service>` path is a `Prefix`, and the controller's URL rewrite (`alb.ingress.kubernetes.io/transforms.<service>`) removes the prefix: `/api/config/health` reaches cis-config as `/health`. `/mcp` goes to the provider unchanged.
 - The idle timeout is one hour, so MCP clients can keep a stream open while a tool works.
 - The load balancer checks each service's `/health` on the pod's IP and port (`target-type: ip`). No TLS Secret is needed in the namespace.
-- Tested on EKS with the AWS Load Balancer Controller v3.0.0, over HTTP on port 80: the four `/api/<service>/health` paths answered `200`, `/mcp` reached the provider, and other paths and hosts got the load balancer's `404`. HTTPS with a certificate has not been tested yet.
+- Validated on EKS with the AWS Load Balancer Controller v3.0.0 over HTTP on port 80. HTTPS with an ACM certificate, the component's default, is not yet validated ([Known limitations](#known-limitations)).
 
 </details>
 
@@ -2270,7 +2282,7 @@ No patch is needed.
 aws eks create-pod-identity-association --region <REGION> --cluster-name <CLUSTER> --namespace ai-architect --service-account bitoarch-bedrock-sa --role-arn arn:aws:iam::<ACCOUNT_ID>:role/<BEDROCK_ROLE>
 ```
 
-If egress is restricted, the two pods must reach the Pod Identity Agent at `169.254.170.23` port 80. Without the add-on, the association or the trust policy, the pods get no role.
+If egress is restricted, the two pods must reach the Pod Identity Agent at `169.254.170.23` port 80 (on an IPv6 cluster, `fd00:ec2::23`). Without the add-on, the association or the trust policy, the pods get no role.
 
 </details>
 
@@ -2625,101 +2637,13 @@ configMapGenerator:
 
 <summary>Glossary</summary>
 
-`BITO_CONNECTIVITY`
-
-Where the install's license key comes from. With `offline`, AI Architect makes no connection to Bito for its license.
-
-Type  
-String
-
-Default  
-Empty, which means online
-
-Valid values  
-`online`, `offline`; any other value counts as online
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-config, cis-manager and cis-worker
-
-**Change it:** before the first apply; an install keeps its mode.
-
-`BITO_LICENSE_SERVER_URL`
-
-Address of your license server. Together with `BITO_CONNECTIVITY=offline` it puts the install in license-server mode; with `online` it is ignored.
-
-Type  
-URL
-
-Default  
-Empty
-
-Valid values  
-An `http://` or `https://` URL reachable from the `ai-architect-config` pod
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-config, which fetches the key from it
-
-`BITO_WORKSPACE_ID`
-
-Your Bito workspace ID, from **Advanced settings** after you sign in to [alpha.bito.ai](https://alpha.bito.ai/home/advance-settings). An install that reaches Bito learns it on its own; an install that does not, needs it set. cis-config also uses it to recognise a rotated Bito API key as this install's own.
-
-Type  
-Integer
-
-Default  
-Empty
-
-Valid values  
-A number
-
-Set in  
-`bitoarch-env-all`
-
-**Required:** in license-server mode; keep it set for the life of the install.
-
-`BITO_LICENSE_AUTO_REFRESH`
-
-Makes the daily license check also fetch the current key, while the install is still registered, so a changed license arrives within a day instead of on request.
-
-Type  
-Boolean
-
-Default  
-`false`
-
-Valid values  
-`true`, `false`
-
-Set in  
-`bitoarch-env-all`
-
-**Applies to:** online and license-server modes.
-
-`bito-license-key`
-
-The offline key Bito issues for this install. It is a property of your secret, not a `literals` line; the pods read it as `BITO_LICENSE_KEY`.
-
-Type  
-String (license key)
-
-Default  
-Empty
-
-Set in  
-Your secret, not `literals`
-
-Read by  
-cis-config, cis-manager and cis-worker
-
-**Applies to:** offline-key mode only; leave it empty in the other modes.
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `BITO_CONNECTIVITY` | Where the install's license key comes from. With `offline`, AI Architect makes no connection to Bito for its license. **Change it:** before the first apply; an install keeps its mode. | **Type:** String; **Default:** Empty, which means online; **Valid values:** `online`, `offline`; any other value counts as online; **Set in:** `bitoarch-env-all`; **Read by:** cis-config, cis-manager and cis-worker |
+| `BITO_LICENSE_SERVER_URL` | Address of your license server. Together with `BITO_CONNECTIVITY=offline` it puts the install in license-server mode; with `online` it is ignored. | **Type:** URL; **Default:** Empty; **Valid values:** An `http://` or `https://` URL reachable from the `ai-architect-config` pod; **Set in:** `bitoarch-env-all`; **Read by:** cis-config, which fetches the key from it |
+| `BITO_WORKSPACE_ID` | Your Bito workspace ID, from **Advanced settings** after you sign in to [alpha.bito.ai](https://alpha.bito.ai/home/advance-settings). An install that reaches Bito learns it on its own; an install that does not, needs it set. cis-config also uses it to recognise a rotated Bito API key as this install's own. **Required:** in license-server mode; keep it set for the life of the install. | **Type:** Integer; **Default:** Empty; **Valid values:** A number; **Set in:** `bitoarch-env-all` |
+| `BITO_LICENSE_AUTO_REFRESH` | Makes the daily license check also fetch the current key, while the install is still registered, so a changed license arrives within a day instead of on request. **Applies to:** online and license-server modes. | **Type:** Boolean; **Default:** `false`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all` |
+| `bito-license-key` | The offline key Bito issues for this install. It is a property of your secret, not a `literals` line; the pods read it as `BITO_LICENSE_KEY`. **Applies to:** offline-key mode only; leave it empty in the other modes. | **Type:** String (license key); **Default:** Empty; **Set in:** Your secret, not `literals`; **Read by:** cis-config, cis-manager and cis-worker |
 
 </details>
 
@@ -2806,47 +2730,10 @@ The value is `"false"`.
 
 <summary>Glossary</summary>
 
-`CIS_CONFIG_UI_ENABLED`
-
-Serves the AI Architect Console at `/ui` of cis-config. The REST API is served either way.
-
-Type  
-Boolean
-
-Default  
-`true` in the package
-
-Valid values  
-`true`, `false`
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-config
-
-`CIS_CONFIG_UI_ALLOW_PROXIED`
-
-Lets the console answer requests that arrive through a proxy or the ingress, and honour their forwarded-host headers. Off, it answers only direct requests such as a port-forward.
-
-Type  
-Boolean
-
-Default  
-`false`
-
-Valid values  
-`true`, `false`
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-config
-
-**Set it:** only when the console must be reachable through the ingress.
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `CIS_CONFIG_UI_ENABLED` | Serves the AI Architect Console at `/ui` of cis-config. The REST API is served either way. | **Type:** Boolean; **Default:** `true` in the package; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all`; **Read by:** cis-config |
+| `CIS_CONFIG_UI_ALLOW_PROXIED` | Lets the console answer requests that arrive through a proxy or the ingress, and honour their forwarded-host headers. Off, it answers only direct requests such as a port-forward. **Set it:** only when the console must be reachable through the ingress. | **Type:** Boolean; **Default:** `false`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all`; **Read by:** cis-config |
 
 </details>
 
@@ -3005,97 +2892,13 @@ Each workload, claim and the heap show your values.
 
 <summary>Glossary</summary>
 
-`<SERVICE>_CPU_REQUEST`
-
-CPU the scheduler reserves for the service's container. `<SERVICE>` is `CONFIG`, `MANAGER`, `PROVIDER`, `TRACKER`, `WORKER`, `TEMPORAL` or `MYSQL`. No service has a CPU limit, so a service may use more CPU when its node has it free.
-
-Type  
-CPU quantity
-
-Default  
-250m (config, tracker), 500m (Temporal, MySQL), 1000m (manager, provider, worker)
-
-Valid values  
-A CPU quantity: `500m`, `2`
-
-Set in  
-`bitoarch-resources`
-
-**Raise it when:** the service is slow under load and `kubectl top pod` shows it at or above its request.
-
-`<SERVICE>_MEMORY_REQUEST`
-
-Memory the scheduler reserves for the service's container. Only cis-worker has a memory limit; the others may use more when their node has it free.
-
-Type  
-Memory quantity
-
-Default  
-256Mi (config, tracker), 1Gi (all others)
-
-Valid values  
-A memory quantity: `512Mi`, `4Gi`
-
-Set in  
-`bitoarch-resources`
-
-**Raise it when:** the service's steady memory use is above its request, so the scheduler places it on a node with room.
-
-`WORKER_MEMORY_LIMIT`
-
-Hard memory cap of cis-worker. A worker that goes past it is stopped with `OOMKilled` and restarted. The heap of the worker's Node.js indexer must fit inside it.
-
-Type  
-Memory quantity
-
-Default  
-`7Gi`
-
-Valid values  
-A memory quantity at or above `WORKER_MEMORY_REQUEST`
-
-Set in  
-`bitoarch-resources`
-
-**Raise it when:** large repositories stop with `JavaScript heap out of memory`, or the worker restarts with `OOMKilled`; raise the heap with it.
-
-`<VOLUME>_STORAGE_SIZE`
-
-Storage request of the claim `bitoarch-<volume>`. `<VOLUME>` is `DATA`, `WINGMAN`, `BACKUPS`, `TEMP`, `LOGS`, `INSIGHTS` or `MYSQL`. With `storage-eks-static` it also sets the volume's capacity.
-
-Type  
-Storage quantity
-
-Default  
-DATA 20Gi, BACKUPS 10Gi, MYSQL 10Gi, the others 5Gi
-
-Valid values  
-A storage quantity: `100Gi`
-
-Set in  
-`bitoarch-resources`
-
-**Change it:** before the first apply when you can; later it can only grow, and only when the storage class allows volume expansion.
-
-`CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB`
-
-Heap of the Node.js indexer that cis-worker runs for the basic index of each repository, in MB. It goes in `bitoarch-env-all`. The worker lowers a heap above its memory limit less a quarter of it, at least 1024 MB.
-
-Type  
-Integer (MB)
-
-Default  
-`5120`
-
-Valid values  
-A whole number above 0; anything else keeps 5120
-
-Set in  
-`bitoarch-env-all`
-
-**Raise it:** together with `WORKER_MEMORY_LIMIT`: 7680 for 10Gi, 9216 for 12Gi, 12288 for 16Gi, 18432 for 24Gi.
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `<SERVICE>_CPU_REQUEST` | CPU the scheduler reserves for the service's container. `<SERVICE>` is `CONFIG`, `MANAGER`, `PROVIDER`, `TRACKER`, `WORKER`, `TEMPORAL` or `MYSQL`. No service has a CPU limit, so a service may use more CPU when its node has it free. **Raise it when:** the service is slow under load and `kubectl top pod` shows it at or above its request. | **Type:** CPU quantity; **Default:** 250m (config, tracker), 500m (Temporal, MySQL), 1000m (manager, provider, worker); **Valid values:** A CPU quantity: `500m`, `2`; **Set in:** `bitoarch-resources` |
+| `<SERVICE>_MEMORY_REQUEST` | Memory the scheduler reserves for the service's container. Only cis-worker has a memory limit; the others may use more when their node has it free. **Raise it when:** the service's steady memory use is above its request, so the scheduler places it on a node with room. | **Type:** Memory quantity; **Default:** 256Mi (config, tracker), 1Gi (all others); **Valid values:** A memory quantity: `512Mi`, `4Gi`; **Set in:** `bitoarch-resources` |
+| `WORKER_MEMORY_LIMIT` | Hard memory cap of cis-worker. A worker that goes past it is stopped with `OOMKilled` and restarted. The heap of the worker's Node.js indexer must fit inside it. **Raise it when:** large repositories stop with `JavaScript heap out of memory`, or the worker restarts with `OOMKilled`; raise the heap with it. | **Type:** Memory quantity; **Default:** `7Gi`; **Valid values:** A memory quantity at or above `WORKER_MEMORY_REQUEST`; **Set in:** `bitoarch-resources` |
+| `<VOLUME>_STORAGE_SIZE` | Storage request of the claim `bitoarch-<volume>`. `<VOLUME>` is `DATA`, `WINGMAN`, `BACKUPS`, `TEMP`, `LOGS`, `INSIGHTS` or `MYSQL`. With `storage-eks-static` it also sets the volume's capacity. **Change it:** before the first apply when you can; later it can only grow, and only when the storage class allows volume expansion. | **Type:** Storage quantity; **Default:** DATA 20Gi, BACKUPS 10Gi, MYSQL 10Gi, the others 5Gi; **Valid values:** A storage quantity: `100Gi`; **Set in:** `bitoarch-resources` |
+| `CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB` | Heap of the Node.js indexer that cis-worker runs for the basic index of each repository, in MB. It goes in `bitoarch-env-all`. The worker lowers a heap above its memory limit less a quarter of it, at least 1024 MB. **Raise it:** together with `WORKER_MEMORY_LIMIT`: 7680 for 10Gi, 9216 for 12Gi, 12288 for 16Gi, 18432 for 24Gi. | **Type:** Integer (MB); **Default:** `5120`; **Valid values:** A whole number above 0; anything else keeps 5120; **Set in:** `bitoarch-env-all` |
 
 </details>
 
@@ -3200,211 +3003,24 @@ Only `TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY` and `CIS_LLM_CONCURRENCY_FACTOR`
 
 <summary>Glossary</summary>
 
-`TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY`
-
-The number of code-indexing activities one cis-worker pod runs at once: the basic indexer, the code graph and TF-IDF.
-
-Type  
-Integer
-
-Default  
-`1` in the package
-
-Valid values  
-A whole number; `0` or less removes the cap
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** many repositories wait to be indexed and the worker has memory for one more indexer per step.
-
-`TEMPORAL_TASK_QUEUE_LLM_CONCURRENCY`
-
-The number of LLM activities one cis-worker pod runs at once: the AI index steps (repository summary, edges, linking, clustering), ticket insights and custom instructions.
-
-Type  
-Integer
-
-Default  
-`2`
-
-Valid values  
-A whole number above 0
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** AI indexing is slow and the provider's quota has room, or lower it when the provider throttles.
-
-`CIS_LLM_CONCURRENCY_FACTOR`
-
-Multiplies the parallel LLM work inside one indexing run: each parallel and sub-agent setting of the indexer becomes the setting times the factor, rounded up. It does not change the width of the LLM queue.
-
-Type  
-Decimal
-
-Default  
-`1`, which leaves the indexer's settings as they are
-
-Valid values  
-A number above 0; fractions such as `0.5` are allowed; above `3` counts as `3`; anything else counts as `1`
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-manager, which writes the scaled settings for the indexer
-
-**Change it when:** together with the LLM queue width, to raise or lower the load on the LLM provider.
-
-`TEMPORAL_TASK_QUEUE_GIT_CONCURRENCY`
-
-The number of Git activities one cis-worker pod runs at once: clones, the disk-space check before a clone, branch lookups and the fetches of Git insights.
-
-Type  
-Integer
-
-Default  
-`8`
-
-Valid values  
-A whole number above 0
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** you add many repositories at once and your Git server accepts more parallel connections.
-
-`TEMPORAL_TASK_QUEUE_TRACKING_CONCURRENCYTEMPORAL_TASK_QUEUE_TRACKING_POLLERS`
-
-Width and pollers of the queue for bookkeeping activities: repository metadata, audit records, backups of metadata and analytics events. They are short database calls.
-
-Type  
-Integer
-
-Default  
-`75` activities, `5` pollers
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** rarely; keep the defaults unless Bito advises otherwise.
-
-`TEMPORAL_TASK_QUEUE_CLEANUP_CONCURRENCYTEMPORAL_TASK_QUEUE_CLEANUP_POLLERS`
-
-Width and pollers of the queue that removes checkpoints and workspace folders after a run.
-
-Type  
-Integer
-
-Default  
-`75` activities, `5` pollers
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** rarely; keep the defaults unless Bito advises otherwise.
-
-`TEMPORAL_TASK_QUEUE_WORKFLOW_EXEC_SIZETEMPORAL_TASK_QUEUE_WORKFLOW_POLLERS`
-
-The number of workflow tasks one cis-worker pod processes at once, and the pollers that fetch them. Workflow tasks only decide the next step; the work itself runs as activities on the queues above.
-
-Type  
-Integer
-
-Default  
-`250` tasks, `10` pollers
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** rarely; keep the defaults unless Bito advises otherwise.
-
-`TEMPORAL_WORKFLOW_REPO_CONCURRENCY`
-
-The number of repository pipelines one workspace run drives at once. Each pipeline still waits for a free slot on the Git, indexing and LLM queues, so those widths decide the real parallelism.
-
-Type  
-Integer
-
-Default  
-`50`
-
-Valid values  
-A whole number above 0
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** rarely; lower it to spread a very large workspace over a longer time.
-
-`TEMPORAL_WORKFLOW_CHECKPOINT_CLEANUP`
-
-The number of checkpoint clean-ups that run at once when a workspace run finishes.
-
-Type  
-Integer
-
-Default  
-`20`
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** rarely; keep the default unless Bito advises otherwise.
-
-`GIT_INSIGHTS_WINGMAN_CONCURRENCY`
-
-The number of Wingman analyses that Git insights runs at once.
-
-Type  
-Integer
-
-Default  
-`4`
-
-Valid values  
-A whole number above 0
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Change it when:** Git insights takes long and the LLM provider's quota has room.
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `TEMPORAL_TASK_QUEUE_INDEXING_CONCURRENCY` | The number of code-indexing activities one cis-worker pod runs at once: the basic indexer, the code graph and TF-IDF. **Change it when:** many repositories wait to be indexed and the worker has memory for one more indexer per step. | **Type:** Integer; **Default:** `1` in the package; **Valid values:** A whole number; `0` or less removes the cap; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `TEMPORAL_TASK_QUEUE_LLM_CONCURRENCY` | The number of LLM activities one cis-worker pod runs at once: the AI index steps (repository summary, edges, linking, clustering), ticket insights and custom instructions. **Change it when:** AI indexing is slow and the provider's quota has room, or lower it when the provider throttles. | **Type:** Integer; **Default:** `2`; **Valid values:** A whole number above 0; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `CIS_LLM_CONCURRENCY_FACTOR` | Multiplies the parallel LLM work inside one indexing run: each parallel and sub-agent setting of the indexer becomes the setting times the factor, rounded up. It does not change the width of the LLM queue. **Change it when:** together with the LLM queue width, to raise or lower the load on the LLM provider. | **Type:** Decimal; **Default:** `1`, which leaves the indexer's settings as they are; **Valid values:** A number above 0; fractions such as `0.5` are allowed; above `3` counts as `3`; anything else counts as `1`; **Set in:** `bitoarch-env-all`; **Read by:** cis-manager, which writes the scaled settings for the indexer |
+| `TEMPORAL_TASK_QUEUE_GIT_CONCURRENCY` | The number of Git activities one cis-worker pod runs at once: clones, the disk-space check before a clone, branch lookups and the fetches of Git insights. **Change it when:** you add many repositories at once and your Git server accepts more parallel connections. | **Type:** Integer; **Default:** `8`; **Valid values:** A whole number above 0; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `TEMPORAL_TASK_QUEUE_TRACKING_CONCURRENCY`, `TEMPORAL_TASK_QUEUE_TRACKING_POLLERS` | Width and pollers of the queue for bookkeeping activities: repository metadata, audit records, backups of metadata and analytics events. They are short database calls. **Change it when:** rarely; keep the defaults unless Bito advises otherwise. | **Type:** Integer; **Default:** `75` activities, `5` pollers; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `TEMPORAL_TASK_QUEUE_CLEANUP_CONCURRENCY`, `TEMPORAL_TASK_QUEUE_CLEANUP_POLLERS` | Width and pollers of the queue that removes checkpoints and workspace folders after a run. **Change it when:** rarely; keep the defaults unless Bito advises otherwise. | **Type:** Integer; **Default:** `75` activities, `5` pollers; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `TEMPORAL_TASK_QUEUE_WORKFLOW_EXEC_SIZE`, `TEMPORAL_TASK_QUEUE_WORKFLOW_POLLERS` | The number of workflow tasks one cis-worker pod processes at once, and the pollers that fetch them. Workflow tasks only decide the next step; the work itself runs as activities on the queues above. **Change it when:** rarely; keep the defaults unless Bito advises otherwise. | **Type:** Integer; **Default:** `250` tasks, `10` pollers; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `TEMPORAL_WORKFLOW_REPO_CONCURRENCY` | The number of repository pipelines one workspace run drives at once. Each pipeline still waits for a free slot on the Git, indexing and LLM queues, so those widths decide the real parallelism. **Change it when:** rarely; lower it to spread a very large workspace over a longer time. | **Type:** Integer; **Default:** `50`; **Valid values:** A whole number above 0; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `TEMPORAL_WORKFLOW_CHECKPOINT_CLEANUP` | The number of checkpoint clean-ups that run at once when a workspace run finishes. **Change it when:** rarely; keep the default unless Bito advises otherwise. | **Type:** Integer; **Default:** `20`; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `GIT_INSIGHTS_WINGMAN_CONCURRENCY` | The number of Wingman analyses that Git insights runs at once. **Change it when:** Git insights takes long and the LLM provider's quota has room. | **Type:** Integer; **Default:** `4`; **Valid values:** A whole number above 0; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
 
 </details>
 
 ## Node memory
 
-cis-worker indexes a repository with a Node.js indexer whose heap is kept inside the worker's memory limit. Pick the worker's memory limit and add its block to your overlay's `kustomization.yaml`; the heap is set to match.
+cis-worker indexes a repository with a Node.js indexer whose heap is kept inside the worker's memory limit. Pick the worker's memory limit and add its block to your overlay's `kustomization.yaml`; the heap is set to match. Each pair assumes one indexer at a time. With [parallel indexing](#concurrency), every indexer holds its own heap, so size the limit for all of them: memory limit ≥ indexers × heap ÷ 0.75.
 
 ### Add it to your overlay
 
@@ -3486,44 +3102,10 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "Deployment" a
 
 <summary>Glossary</summary>
 
-`CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB`
-
-Heap of the Node.js indexer that cis-worker starts for the basic index of each repository, in MB. The worker passes it to the indexer as `--max-old-space-size`, after lowering it to its memory limit less a quarter, at least 1024 MB: at the default limit of 7Gi that ceiling is 5376 MB. Raising only the limit leaves the heap at 5120 MB; raising only the heap stops at the ceiling.
-
-Type  
-Integer (MB)
-
-Default  
-`5120`
-
-Valid values  
-A whole number above 0; anything else keeps 5120
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-worker
-
-**Not the same as:** `NODE_MAX_OLD_SPACE_SIZE`, which does not set the indexer's heap.
-
-`WORKER_MEMORY_LIMIT`
-
-Hard memory cap of cis-worker, in the entry `bitoarch-resources`. Every indexer the worker runs at once shares it.
-
-Type  
-Memory quantity
-
-Default  
-`7Gi`
-
-Valid values  
-A memory quantity at or above `WORKER_MEMORY_REQUEST`
-
-Set in  
-`bitoarch-resources`
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB` | Heap of the Node.js indexer that cis-worker starts for the basic index of each repository, in MB. The worker passes it to the indexer as `--max-old-space-size`, after lowering it to its memory limit less a quarter, at least 1024 MB: at the default limit of 7Gi that ceiling is 5376 MB. Raising only the limit leaves the heap at 5120 MB; raising only the heap stops at the ceiling. **Not the same as:** `NODE_MAX_OLD_SPACE_SIZE`, which does not set the indexer's heap. | **Type:** Integer (MB); **Default:** `5120`; **Valid values:** A whole number above 0; anything else keeps 5120; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
+| `WORKER_MEMORY_LIMIT` | Hard memory cap of cis-worker, in the entry `bitoarch-resources`. Every indexer the worker runs at once shares it. | **Type:** Memory quantity; **Default:** `7Gi`; **Valid values:** A memory quantity at or above `WORKER_MEMORY_REQUEST`; **Set in:** `bitoarch-resources` |
 
 </details>
 
@@ -3611,136 +3193,16 @@ configMapGenerator:
 
 <summary>Glossary</summary>
 
-`XMCP_SSO_ENABLED`
-
-Turns on single sign-on for MCP clients in cis-provider. Off, clients authenticate with the shared `mcp-access-token`.
-
-Type  
-Boolean
-
-Default  
-`false`
-
-Valid values  
-`true`, `false`
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-provider
-
-`XMCP_SSO_DEFAULT_PROVIDER`
-
-The sign-in service behind SSO.
-
-Type  
-String
-
-Default  
-`descope`
-
-Valid values  
-`descope`, the only one supported
-
-Set in  
-`bitoarch-env-all`
-
-`XMCP_SSO_DEFAULT_WORKSPACE_ID`
-
-The Bito workspace whose users sign in.
-
-Type  
-Integer
-
-Default  
-Empty
-
-Valid values  
-Your workspace ID, a number
-
-Set in  
-`bitoarch-env-all`
-
-`MCP_OAUTH_ENABLED`
-
-Enables OAuth on the `/mcp` endpoint, which SSO sign-in uses.
-
-Type  
-Boolean
-
-Default  
-`true` in the package
-
-Valid values  
-`true`, `false`; keep `true` with SSO
-
-Set in  
-`bitoarch-env-all`
-
-`XMCP_SSO_PROJECT_IDXMCP_SSO_TENANT_ID`
-
-Identify the SSO tenant created for your workspace. Both come from the tenant setup in Configure the platform; you do not choose them.
-
-Type  
-String
-
-Default  
-Empty
-
-Set in  
-`bitoarch-env-all`
-
-**Applies to:** enterprise identity provider only.
-
-`xmcp-sso-tenant-key`
-
-Management key of the SSO tenant, from the tenant setup. It is a property of your secret, not a `literals` line.
-
-Type  
-String
-
-Default  
-Empty
-
-Set in  
-Your secret, not `literals`
-
-**Applies to:** enterprise identity provider only.
-
-`XMCP_SSO_SESSION_DURATION`
-
-How long an SSO session lasts before the user signs in again, in seconds.
-
-Type  
-Integer (seconds)
-
-Default  
-`360` in the package
-
-Valid values  
-A whole number of seconds
-
-Set in  
-`bitoarch-env-all`
-
-`XMCP_SSO_SESSION_MAX_CONCURRENT`
-
-How many SSO sessions one user may hold at once, for example from several MCP clients.
-
-Type  
-Integer
-
-Default  
-`2` in the package
-
-Valid values  
-A whole number above 0
-
-Set in  
-`bitoarch-env-all`
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `XMCP_SSO_ENABLED` | Turns on single sign-on for MCP clients in cis-provider. Off, clients authenticate with the shared `mcp-access-token`. | **Type:** Boolean; **Default:** `false`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all`; **Read by:** cis-provider |
+| `XMCP_SSO_DEFAULT_PROVIDER` | The sign-in service behind SSO. | **Type:** String; **Default:** `descope`; **Valid values:** `descope`, the only one supported; **Set in:** `bitoarch-env-all` |
+| `XMCP_SSO_DEFAULT_WORKSPACE_ID` | The Bito workspace whose users sign in. | **Type:** Integer; **Default:** Empty; **Valid values:** Your workspace ID, a number; **Set in:** `bitoarch-env-all` |
+| `MCP_OAUTH_ENABLED` | Enables OAuth on the `/mcp` endpoint, which SSO sign-in uses. | **Type:** Boolean; **Default:** `true` in the package; **Valid values:** `true`, `false`; keep `true` with SSO; **Set in:** `bitoarch-env-all` |
+| `XMCP_SSO_PROJECT_ID`, `XMCP_SSO_TENANT_ID` | Identify the SSO tenant created for your workspace. Both come from the tenant setup in Configure the platform; you do not choose them. **Applies to:** enterprise identity provider only. | **Type:** String; **Default:** Empty; **Set in:** `bitoarch-env-all` |
+| `xmcp-sso-tenant-key` | Management key of the SSO tenant, from the tenant setup. It is a property of your secret, not a `literals` line. **Applies to:** enterprise identity provider only. | **Type:** String; **Default:** Empty; **Set in:** Your secret, not `literals` |
+| `XMCP_SSO_SESSION_DURATION` | How long an SSO session lasts before the user signs in again, in seconds. | **Type:** Integer (seconds); **Default:** `360` in the package; **Valid values:** A whole number of seconds; **Set in:** `bitoarch-env-all` |
+| `XMCP_SSO_SESSION_MAX_CONCURRENT` | How many SSO sessions one user may hold at once, for example from several MCP clients. | **Type:** Integer; **Default:** `2` in the package; **Valid values:** A whole number above 0; **Set in:** `bitoarch-env-all` |
 
 </details>
 
@@ -3808,128 +3270,15 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'SCHEDULER_|CIS_REPO_SI
 
 <summary>Glossary</summary>
 
-`SCHEDULER_BASIC_INDEX_INTERVAL`
-
-How often the basic index of each repository runs: code search and symbols. It sets the starting schedule of a new install; once the schedule is saved, the console's **Schedule** page changes it.
-
-Type  
-Duration or cron
-
-Default  
-`1h` in the package
-
-Valid values  
-A duration (`30m`, `6h`, `1d`, `1w`, `1mo`) or a five-field cron expression; at least one second
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-config
-
-`SCHEDULER_INDEX_INTERVAL`
-
-How often the full index runs, AI index included. Starting schedule only, as above.
-
-Type  
-Duration or cron
-
-Default  
-`1d` in the package
-
-Valid values  
-As above
-
-Set in  
-`bitoarch-env-all`
-
-`CIS_SCHEDULER_ENABLED`
-
-Runs the scheduled index runs. With `false`, indexing runs only when started by hand.
-
-Type  
-Boolean
-
-Default  
-`true`
-
-Valid values  
-`true`, `false`
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-manager
-
-`CIS_REPO_SIZE_LIMIT`
-
-The largest repository AI Architect indexes, in bytes. A larger repository is skipped with the reason "Repository size exceeds limit".
-
-Type  
-Integer (bytes)
-
-Default  
-`5368709120` (5 GiB)
-
-Valid values  
-A whole number of bytes above 0; anything else falls back to 5 GiB
-
-Set in  
-`bitoarch-env-all`
-
-Read by  
-cis-config and cis-manager
-
-`CIS_MODULE_XMCP_DEFAULT_BRANCH_ONLY`
-
-Indexes only each repository's default branch. It excludes the two branch settings below, and the indexer stops the run if the working tree is on another branch, so turn it on deliberately.
-
-Type  
-Boolean
-
-Default  
-`false`
-
-Valid values  
-`true`, `false`
-
-Set in  
-`bitoarch-env-all`
-
-`CIS_MODULE_XMCP_MAX_BRANCHES_PER_REPO`
-
-The most branches indexed per repository.
-
-Type  
-Integer
-
-Default  
-`50`
-
-Valid values  
-A whole number above 0
-
-Set in  
-`bitoarch-env-all`
-
-`CIS_MODULE_XMCP_ACTIVE_BRANCH_DAYS`
-
-Indexes only branches with a commit in this many days.
-
-Type  
-Integer (days)
-
-Default  
-`60`
-
-Valid values  
-A whole number of days
-
-Set in  
-`bitoarch-env-all`
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `SCHEDULER_BASIC_INDEX_INTERVAL` | How often the basic index of each repository runs: code search and symbols. It sets the starting schedule of a new install; once the schedule is saved, the console's **Schedule** page changes it. | **Type:** Duration or cron; **Default:** `1h` in the package; **Valid values:** A duration (`30m`, `6h`, `1d`, `1w`, `1mo`) or a five-field cron expression; at least one second; **Set in:** `bitoarch-env-all`; **Read by:** cis-config |
+| `SCHEDULER_INDEX_INTERVAL` | How often the full index runs, AI index included. Starting schedule only, as above. | **Type:** Duration or cron; **Default:** `1d` in the package; **Valid values:** As above; **Set in:** `bitoarch-env-all` |
+| `CIS_SCHEDULER_ENABLED` | Runs the scheduled index runs. With `false`, indexing runs only when started by hand. | **Type:** Boolean; **Default:** `true`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all`; **Read by:** cis-manager |
+| `CIS_REPO_SIZE_LIMIT` | The largest repository AI Architect indexes, in bytes. A larger repository is skipped with the reason "Repository size exceeds limit". | **Type:** Integer (bytes); **Default:** `5368709120` (5 GiB); **Valid values:** A whole number of bytes above 0; anything else falls back to 5 GiB; **Set in:** `bitoarch-env-all`; **Read by:** cis-config and cis-manager |
+| `CIS_MODULE_XMCP_DEFAULT_BRANCH_ONLY` | Indexes only each repository's default branch. It excludes the two branch settings below, and the indexer stops the run if the working tree is on another branch, so turn it on deliberately. | **Type:** Boolean; **Default:** `false`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all` |
+| `CIS_MODULE_XMCP_MAX_BRANCHES_PER_REPO` | The most branches indexed per repository. | **Type:** Integer; **Default:** `50`; **Valid values:** A whole number above 0; **Set in:** `bitoarch-env-all` |
+| `CIS_MODULE_XMCP_ACTIVE_BRANCH_DAYS` | Indexes only branches with a commit in this many days. | **Type:** Integer (days); **Default:** `60`; **Valid values:** A whole number of days; **Set in:** `bitoarch-env-all` |
 
 </details>
 
@@ -3952,10 +3301,10 @@ configMapGenerator:
     literals:
       - HTTPS_PROXY=http://proxy.internal.example:3128
       - HTTP_PROXY=http://proxy.internal.example:3128
-      - NO_PROXY=localhost,127.0.0.1,mysql,ai-architect-config,ai-architect-manager,ai-architect-provider,ai-architect-temporal,ai-architect-worker,ai-architect-tracker,ai-architect-mysql,.svc,.cluster.local
+      - NO_PROXY=localhost,127.0.0.1,mysql,ai-architect-config,ai-architect-manager,ai-architect-provider,ai-architect-temporal,ai-architect-worker,ai-architect-tracker,ai-architect-mysql,.svc,.cluster.local,169.254.169.254,169.254.170.23
 ```
 
-`NO_PROXY` replaces the package's value, so it lists every service name. Add your database host when it is outside the cluster, and the license server's host in license-server mode.
+`NO_PROXY` replaces the package's value, so it lists every service name, and the two AWS credential addresses: the instance metadata service (`169.254.169.254`) and the EKS Pod Identity Agent (`169.254.170.23`). Without them the AWS SDK sends its credential calls to the proxy, and Bedrock gets no role. Also add your VPC CIDR and the cluster's service CIDR if pods reach other addresses directly, and on an IPv6 cluster the agent's IPv6 address `fd00:ec2::23`. Add your database host when it is outside the cluster, and the license server's host in license-server mode.
 
 #### Check the build
 
@@ -3977,41 +3326,10 @@ The Wingman agent's AWS calls (Bedrock, STS) do not use the proxy. Allow them di
 
 <summary>Glossary</summary>
 
-`HTTPS_PROXYHTTP_PROXY`
-
-Proxy for the services' outbound HTTPS and HTTP calls.
-
-Type  
-URL
-
-Default  
-Empty: direct connections
-
-Valid values  
-A proxy URL, for example `http://proxy.internal.example:3128`
-
-Set in  
-`bitoarch-env-all`
-
-`NO_PROXY`
-
-Hosts reached directly, without the proxy. A line in your overlay replaces the package's list, so it repeats the service names.
-
-Type  
-Comma-separated list
-
-Default  
-`localhost,127.0.0.1,mysql,ai-architect-config,ai-architect-manager,ai-architect-provider,ai-architect-temporal,ai-architect-worker`
-
-Valid values  
-A comma-separated list of hosts and domain suffixes such as `.svc`
-
-Set in  
-`bitoarch-env-all`
-
-**Add:** `ai-architect-tracker` and `ai-architect-mysql`, your database host when it is outside the cluster, and the license server's host.
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `HTTPS_PROXY`, `HTTP_PROXY` | Proxy for the services' outbound HTTPS and HTTP calls. | **Type:** URL; **Default:** Empty: direct connections; **Valid values:** A proxy URL, for example `http://proxy.internal.example:3128`; **Set in:** `bitoarch-env-all` |
+| `NO_PROXY` | Hosts reached directly, without the proxy. A line in your overlay replaces the package's list, so it repeats the service names. **Add:** `ai-architect-tracker` and `ai-architect-mysql`, your database host when it is outside the cluster, and the license server's host. | **Type:** Comma-separated list; **Default:** `localhost,127.0.0.1,mysql,ai-architect-config,ai-architect-manager,ai-architect-provider,ai-architect-temporal,ai-architect-worker`; **Valid values:** A comma-separated list of hosts and domain suffixes such as `.svc`; **Set in:** `bitoarch-env-all` |
 
 </details>
 
@@ -4058,43 +3376,10 @@ kubectl -n ai-architect logs deploy/ai-architect-config --since=1h
 
 <summary>Glossary</summary>
 
-`LOG_LEVEL`
-
-Log level of cis-config, cis-manager and cis-worker.
-
-Type  
-String
-
-Default  
-`info`
-
-Valid values  
-`debug` for more detail, `info`
-
-Set in  
-`bitoarch-env-all`
-
-**Set it to `debug`:** while you investigate a problem; debug output is large.
-
-`CIS_MODULE_XMCP_DEBUG`
-
-Verbose output of the indexer in the worker's log, including the error text of the tools it runs, which the normal log leaves out.
-
-Type  
-Boolean
-
-Default  
-`false`
-
-Valid values  
-`true`, `false`
-
-Set in  
-`bitoarch-env-all`
-
-**Turn it on:** when you reproduce an indexing failure.
-
-No property matches.
+| Property | Description | Details |
+|----|----|----|
+| `LOG_LEVEL` | Log level of cis-config, cis-manager and cis-worker. **Set it to `debug`:** while you investigate a problem; debug output is large. | **Type:** String; **Default:** `info`; **Valid values:** `debug` for more detail, `info`; **Set in:** `bitoarch-env-all` |
+| `CIS_MODULE_XMCP_DEBUG` | Verbose output of the indexer in the worker's log, including the error text of the tools it runs, which the normal log leaves out. **Turn it on:** when you reproduce an indexing failure. | **Type:** Boolean; **Default:** `false`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all` |
 
 </details>
 
@@ -4107,7 +3392,7 @@ Check the rendered overlay on your workstation before anything reaches the clust
 The validator does not detect a placeholder you forgot to replace. Search the build:
 
 ```bash
-kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|example\.com|fs-0000|fsap-0000'
+kubectl kustomize aiarchitect/overlays/prod | grep -nE '111122223333|us-east-1|example\.com|fs-0000|fsap-0000|<[A-Z_]+>'
 ```
 
 No output means no placeholder is left. If your Region is `us-east-1`, read the matching lines instead.
@@ -4305,7 +3590,7 @@ Every Job shows `Complete` and every pod is `Running` and ready.
 ### Read the checks
 
 ```bash
-kubectl -n ai-architect logs job/ai-architect-preflight-<release>     # checks P1 to P7 ok
+kubectl -n ai-architect logs job/ai-architect-preflight-<release>     # checks P1 to P8 ok
 kubectl -n ai-architect logs job/ai-architect-post-check-<release>    # starts with "Post-check passed:"
 ```
 
@@ -4373,7 +3658,7 @@ The four health paths answer `200`. `/mcp` answers `401` without a token, which 
 ```bash
 kubectl -n ai-architect get externalsecret          # READY True (with external-secrets)
 kubectl -n ai-architect get pvc                     # every claim Bound
-kubectl -n ai-architect get pods -o custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,RESTARTS:.status.containerStatuses[*].restartCount
+kubectl -n ai-architect get pods -o 'custom-columns=NAME:.metadata.name,READY:.status.containerStatuses[*].ready,RESTARTS:.status.containerStatuses[*].restartCount'
 ```
 
 Restarts that keep climbing point to a crash loop; see [Troubleshooting](#troubleshooting).
@@ -4418,6 +3703,8 @@ The console is cis-config's web interface at `/ui`. Pick how you reach it:
 #### Ingress
 
 For people who open the console in a browser without cluster access.
+
+**You need:** `CIS_CONFIG_UI_ALLOW_PROXIED=true` ([Console](#console)); without it the console answers only direct requests.
 
 1.  Open the console:
 
@@ -4569,7 +3856,7 @@ On the **License** page, under **Request a license**, select **Copy activation c
       | tr -d '\n' | base64 | tr '+/' '-_' | tr -d '=\n' | sed 's/^/BITOACT1./'; echo
     ```
 
-The output starts with `BITOACT1.`. Delete `auth-header` when you are done.
+The output starts with `BITOACT1.`. Keep `auth-header` for the calls below.
 
 **OR**
 
@@ -4596,10 +3883,10 @@ Add the key to your secret as the property `bito-license-key`. cis-config, cis-m
 For the `external-secrets` component. Save the key in a file `license.key`, then add it to the secret's JSON:
 
 ```bash
-aws secretsmanager get-secret-value --region <REGION> --secret-id <SECRET_REF> --query SecretString --output text > platform-secret.json
-jq --rawfile key license.key '.["bito-license-key"] = ($key | rtrimstr("\n"))' platform-secret.json > platform-secret.new.json
-aws secretsmanager put-secret-value --region <REGION> --secret-id <SECRET_REF> --secret-string file://platform-secret.new.json
-rm -f platform-secret.json platform-secret.new.json license.key
+(umask 077 && aws secretsmanager get-secret-value --region <REGION> --secret-id <SECRET_REF> --query SecretString --output text > ~/platform-secret.json \
+  && jq --rawfile key license.key '.["bito-license-key"] = ($key | rtrimstr("\n"))' ~/platform-secret.json > ~/platform-secret.new.json)
+aws secretsmanager put-secret-value --region <REGION> --secret-id <SECRET_REF> --secret-string "file://$HOME/platform-secret.new.json"
+rm -f ~/platform-secret.json ~/platform-secret.new.json license.key
 ```
 
 Pull the change into the cluster at once; otherwise the ExternalSecret picks it up within the hour:
@@ -4663,6 +3950,8 @@ curl -s -X POST -H @auth-header http://127.0.0.1:8081/api/v1/license/refresh
 ```
 
 A refresh that cannot reach the source keeps the saved key. A clear refusal, such as no license for the workspace, clears it, and the license becomes inactive.
+
+When you are done with these calls, delete `auth-header`.
 
 </details>
 
@@ -4738,14 +4027,15 @@ Nothing to do. With Bito sign-in, users sign in with their Bito accounts when an
 2.  Create the SSO tenant for your workspace. Put the one line `X-Internal-API-Key: <the Bito API key>` in a file `sso-header`:
 
     ```bash
-    curl -s -X POST -H @sso-header -H 'Content-Type: application/json' \
+    (umask 077 && curl -sS -f -X POST -H @sso-header -H 'Content-Type: application/json' \
       -d '{"workspace_id": <WORKSPACE_ID>, "region": "us", "provider": "descope"}' \
-      http://127.0.0.1:8080/v1/internal/sso/setup | jq '.data | {projectId, tenantId, setupUrl}'
+      http://127.0.0.1:8080/v1/internal/sso/setup > sso-setup.json)
+    jq '.data | {projectId, tenantId, setupUrl}' sso-setup.json
     ```
 
-    The answer also holds `.data.managementKey`. HTTP 403 means the workspace is not allowed SSO; ask Bito.
+    `sso-setup.json` also holds `.data.managementKey`, which step 3 needs, so keep the file until then and run the setup only once. If curl reports error 403, the workspace is not allowed SSO; ask Bito.
 
-3.  Add `.data.managementKey` to your secret as the property `xmcp-sso-tenant-key`, as for the license key above.
+3.  Add `.data.managementKey` to your secret as the property `xmcp-sso-tenant-key`, as for the license key above. `jq -r '.data.managementKey' sso-setup.json` prints it. Then delete `sso-setup.json` and `sso-header`.
 
 4.  Add to the `bitoarch-env-all` entry of your overlay, with the `projectId` and `tenantId` of step 2, and apply:
 
@@ -4847,7 +4137,7 @@ To test it through the ingress, write it into a header file so that no command l
 
 ```bash
 (umask 077 && printf 'Authorization: Bearer %s\n' "$(kubectl -n ai-architect get secret bitoarch-secrets -o jsonpath='{.data.mcp-access-token}' | base64 -d)" > mcp-auth-header)
-curl -sS -X POST -H @mcp-auth-header -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","method":"initialize","params":{},"id":1}' https://<YOUR_HOST>/mcp
+curl -sS -X POST -H @mcp-auth-header -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}},"id":1}' https://<YOUR_HOST>/mcp
 rm -f mcp-auth-header
 ```
 
@@ -4972,7 +4262,7 @@ aiarchitect/
 | `shared-settings` | Always. The plugins read the platform's settings from the ConfigMap `bitoarch-env-shared`, which this component writes. |
 | `byo-ingress-community-nginx` or `byo-ingress-f5-nginx` | Always. A plugin's ingress component must be the same kind; its routes go on the platform's host. The plugins have no component for `byo-ingress-alb`, so a platform on an Application Load Balancer cannot expose them. |
 | `external-secrets` | You fill a plugin's Secret from AWS Secrets Manager. |
-| `irsa` or `pod-identity`, or `web-identity` | Bedrock runs on the pods' IAM role ([Configure Bedrock](#configure-the-platform)). The plugin then lists `bedrock-role`, or `bedrock-web-identity` with `web-identity`. |
+| `irsa` or `pod-identity`, or `web-identity` | Bedrock runs on the pods' IAM role ([Grant Bedrock access](#grant-bedrock-access)). The plugin then lists `bedrock-role`, or `bedrock-web-identity` with `web-identity`. |
 
 The plugins also read keys of `bitoarch-secrets` that the platform already has: `bito-api-key`, `git-access-token` and `mcp-access-token`, and for the Task Analyzer `encryption-key`.
 
@@ -5072,7 +4362,13 @@ The plugin needs the database `ai_assistant` and an account `ai_assistant`. Make
 openssl rand -hex 24
 ```
 
-Copy `plugins/ai-assistant/docs/database-grants.sql` out of the package, keep the copy out of Git, and in it replace `<mysql-password>` with the password in single quotes. Then:
+Copy `plugins/ai-assistant/docs/database-grants.sql` out of the package to `~/ai-assistant-grants.sql`, outside Git, and in the copy replace `<mysql-password>` with the password in single quotes:
+
+```bash
+(umask 077 && cp aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/plugins/ai-assistant/docs/database-grants.sql ~/ai-assistant-grants.sql)
+```
+
+Then:
 
 #### Existing MySQL
 
@@ -5085,7 +4381,7 @@ Replace `<app-host>` with the host the pods connect from, in single quotes, for 
 Replace `<app-host>` with `'%'`. Run the copy inside the MySQL pod, which takes the root password from its own environment, then delete it:
 
 ```bash
-kubectl -n ai-architect exec -i deployment/ai-architect-mysql -c mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root' < ai-assistant-grants.sql
+kubectl -n ai-architect exec -i deployment/ai-architect-mysql -c mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root' < ~/ai-assistant-grants.sql
 ```
 
 ### 3. Provide the plugin's Secret
@@ -5263,7 +4559,7 @@ When both Deployments are ready:
 
 ## Install the Task Analyzer
 
-The Task Analyzer analyzes new and updated Jira tickets and posts its findings as comments. It runs two Deployments, `ai-architect-assistant-handler` and `ai-architect-task-analyzer`, and receives Jira's events at `https://<YOUR_HOST>/api/v1/ai/webhook/`.
+The Task Analyzer analyzes Jira tickets and posts its findings as comments. By default (on-demand) it analyzes a ticket when a comment mentions `@bito` or `/bito`; in auto mode it analyzes every new and updated ticket. It runs two Deployments, `ai-architect-assistant-handler` and `ai-architect-task-analyzer`, and receives Jira's events at `https://<YOUR_HOST>/api/v1/ai/webhook/`.
 
 > [!NOTE]
 > Before you start: the platform runs, its overlay meets [What the platform overlay needs](#install-plugins), and the plugin services are ready. You need your Jira site's address, and for Jira Cloud a Jira administrator to create the webhook in step 6.
@@ -5280,7 +4576,13 @@ The plugin needs the database `task_analyzer_service` and an account `task_analy
 openssl rand -hex 24
 ```
 
-Copy `plugins/task-analyzer/docs/database-grants.sql` out of the package, keep the copy out of Git, and in it replace `<mysql-password>` with the password in single quotes. Then:
+Copy `plugins/task-analyzer/docs/database-grants.sql` out of the package to `~/task-analyzer-grants.sql`, outside Git, and in the copy replace `<mysql-password>` with the password in single quotes:
+
+```bash
+(umask 077 && cp aiarchitect/bito-ai-architect-kustomize-<VERSION>-<ARCH>/plugins/task-analyzer/docs/database-grants.sql ~/task-analyzer-grants.sql)
+```
+
+Then:
 
 #### Existing MySQL
 
@@ -5293,7 +4595,7 @@ Replace `<app-host>` with the host the pods connect from, in single quotes, for 
 Replace `<app-host>` with `'%'`. Run the copy inside the MySQL pod, which takes the root password from its own environment, then delete it:
 
 ```bash
-kubectl -n ai-architect exec -i deployment/ai-architect-mysql -c mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root' < task-analyzer-grants.sql
+kubectl -n ai-architect exec -i deployment/ai-architect-mysql -c mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root' < ~/task-analyzer-grants.sql
 ```
 
 ### 3. Provide the plugin's Secret
@@ -5611,7 +4913,7 @@ Replace `<REGISTRY>` in the command too. No output means every image comes from 
 
 <summary>Copy the images</summary>
 
-`images.yaml` in the package lists every image with its tag and digest. Copy each one with a tool that keeps the digest, for example `crane copy` or `skopeo copy --preserve-digests`, to the same path under `<REGISTRY>`.
+`images.yaml` in the package lists every image with its tag and digest. Copy each one with a tool that keeps the digest, for example `crane copy` or `skopeo copy --all --preserve-digests`, to the same path under `<REGISTRY>`.
 
 </details>
 
@@ -5675,7 +4977,7 @@ Replace `<REGISTRY>` in the command too. The first prints nothing; the second sh
 
 <summary>Copy the images</summary>
 
-`images.yaml` in the package lists every image with its tag and digest. Copy each one with a tool that keeps the digest, for example `crane copy` or `skopeo copy --preserve-digests`, to the same path under `<REGISTRY>`.
+`images.yaml` in the package lists every image with its tag and digest. Copy each one with a tool that keeps the digest, for example `crane copy` or `skopeo copy --all --preserve-digests`, to the same path under `<REGISTRY>`.
 
 </details>
 
@@ -5848,8 +5150,10 @@ kubectl -n ai-architect rollout restart deployment,statefulset -l ai-architect.b
 2.  With the bundled MySQL, take a dump and keep it outside the cluster. It is the only way back: the new release changes the schema, and MySQL cannot go back from 8.4 to 8.0 in place. With an existing database, take your usual backup.
 
 ```bash
-kubectl -n ai-architect exec deploy/ai-architect-mysql -- sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --events --set-gtid-purged=OFF --databases code_intelligence temporal temporal_visibility' > ai-architect-mysql-before-upgrade.sql
+kubectl -n ai-architect exec deploy/ai-architect-mysql -c mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --single-transaction --routines --triggers --events --set-gtid-purged=OFF --databases code_intelligence temporal temporal_visibility' > ai-architect-mysql-before-upgrade.sql
 ```
+
+With the Slack AI Assistant or the Task Analyzer installed, add `ai_assistant` and `task_analyzer_service` after `temporal_visibility`, so their databases are in the dump too.
 
 3.  Unpack the new package next to the old one and point the overlay's paths at it.
 4.  [Validate](#validate-the-overlay), then run the same apply command as for the install.
@@ -5878,7 +5182,7 @@ kubectl -n ai-architect delete job -l 'ai-architect.bito.ai/stage,app.kubernetes
 
 Go back from the dump you took before the upgrade. These steps delete MySQL's volume, so the dump is then the only copy of the data. `<OLD_VERSION>` is the release you go back to.
 
-1.  Stop every pod in the namespace, delete MySQL's claim, and delete the older release's Jobs if they are still there:
+1.  If Argo CD or Flux manages the namespace, pause its sync first, or it starts the pods again. Then stop every pod in the namespace, delete MySQL's claim, and delete the older release's Jobs if they are still there:
 
 ```bash
 kubectl -n ai-architect scale deployment,statefulset --all --replicas=0
@@ -5896,14 +5200,18 @@ kubectl -n ai-architect rollout status deployment/ai-architect-mysql --timeout=6
 3.  Restore the dump:
 
 ```bash
-kubectl -n ai-architect exec -i deploy/ai-architect-mysql -- sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < ai-architect-mysql-before-upgrade.sql
+kubectl -n ai-architect exec -i deploy/ai-architect-mysql -c mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < ai-architect-mysql-before-upgrade.sql
 ```
+
+The dump holds the databases, not the accounts. With the plugins installed, run each plugin's grants copy again ([Slack AI Assistant](#install-the-slack-ai-assistant) and [Task Analyzer](#install-the-task-analyzer), step 2), so they can log in.
 
 4.  Run the staged apply of the older package, which starts the other pods again:
 
 ```bash
 bash kubectl/apply-stages.sh ../overlays/prod ai-architect
 ```
+
+5.  The staged apply starts the platform only. With the plugins installed, apply each plugin's overlay again ([Install plugins](#install-plugins)): the scale-down in step 1 stopped them, and Kafka and Redis, too. Then resume the GitOps sync if you paused it.
 
 ## Troubleshooting
 
@@ -6097,6 +5405,7 @@ What this release does not support, and what to do instead.
 
 | Limitation | What to do |
 |----|----|
+| The `byo-ingress-alb` component is validated over HTTP on port 80; HTTPS with an ACM certificate, its default, is not yet validated | Check HTTPS on a test install before production, or put TLS on an ingress controller instead |
 | TLS to an external database is not supported | Use a database that accepts connections without TLS from the pods. |
 | The validator does not detect leftover placeholders; an unknown setting is only a warning | Run the placeholder search in [Validate the overlay](#validate-the-overlay) and read the warnings. |
 | The `*_CPU_LIMIT` and `*_MEMORY_LIMIT` settings, `MYSQL_DATABASE`, `MYSQL_USER` and the Temporal keys change nothing through `literals` of `bitoarch-env-all` | Set sizes in the entry `bitoarch-resources`, and the others as [Configuration settings](#configuration-settings) says. |

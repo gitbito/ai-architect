@@ -65,19 +65,22 @@
       <a href="#7-insights">Insights</a>
     </li>
     <li>
-      <a href="#8-configuring-ai-architect-for-bito-ai-code-review-agent">Configuring AI Architect for Bito AI Code Review Agent</a>
+      <a href="#8-plugins">Plugins</a>
     </li>
     <li>
-      <a href="#9-command-reference">Command reference</a>
+      <a href="#9-configuring-ai-architect-for-bito-ai-code-review-agent">Configuring AI Architect for Bito AI Code Review Agent</a>
     </li>
     <li>
-      <a href="#10-troubleshooting-guide">Troubleshooting guide</a>
+      <a href="#10-command-reference">Command reference</a>
     </li>
     <li>
-      <a href="#11-upgrading-ai-architect">Upgrading AI Architect</a>
+      <a href="#11-troubleshooting-guide">Troubleshooting guide</a>
     </li>
     <li>
-      <a href="#12-support--contact">Support & contact</a>
+      <a href="#12-upgrading-ai-architect">Upgrading AI Architect</a>
+    </li>
+    <li>
+      <a href="#13-support--contact">Support & contact</a>
     </li>
   </ol>
 </details>
@@ -188,7 +191,7 @@ AI Architect supports three deployment modes. Choose the option that fits your i
 |------|----------|--------------|
 | **Docker (Compose)** | Single-host deployments, evaluation, smaller teams | Docker Engine and Docker Compose. [Install Docker Desktop](https://docs.docker.com/compose/install) — includes both. |
 | **Kubernetes (Helm)** | Production deployments requiring high availability and horizontal scaling | A pre-configured Kubernetes cluster on your infrastructure. For testing in a single laptop or local machine, create a local cluster using KIND (Kubernetes in Docker) — see the [Kubernetes Deployment Guide](https://github.com/gitbito/ai-architect/blob/main/docs/KUBERNETES_DEPLOYMENT.md). |
-| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | From release 1.10.22: a Kustomize package from [Releases](https://github.com/gitbito/ai-architect/releases) or Bito's download site, applied from your own overlay. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md). |
+| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | From release 1.10.22: a Kustomize package from [Releases](https://github.com/gitbito/ai-architect/releases) or Bito's download site (see [Download the package](docs/KUSTOMIZE_EKS_DEPLOYMENT.md#download-the-package)), applied from your own overlay. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md). |
 
 ---
 
@@ -278,7 +281,7 @@ The installation script will:
 The setup script will guide you through configuring AI Architect with your Git provider and LLM credentials. The process is interactive and will prompt you for the necessary information step by step.
 
 #### You'll need to provide the following details when prompted:
-> Refer to the [Prerequisites section](#2-prerequisites) for details on how to obtain these.
+> Refer to the [Installation requirements](#2-installation-requirements) for details on how to obtain these.
 - **Deployment type** - Choose between **Docker** or **Kubernetes** based on your infrastructure requirements
 - **Bito API Key** (required) - Your Bito authentication key
 - **Git provider** (required) - Choose your Git provider (GitHub, GitLab, BitBucket or Azure DevOps)
@@ -793,7 +796,7 @@ Quick reference to CLI commands for managing Bito's AI Architect.
 | `bitoarch mcp-tools` | List available MCP tools | `bitoarch mcp-tools --details` |
 | `bitoarch mcp-capabilities` | Show MCP server capabilities | `bitoarch mcp-capabilities --output caps.json` |
 | `bitoarch mcp-info` | Show MCP configuration | Display URL and token info |
-| `bitoarch mcp-tool-info <name>` | Show details for one MCP tool. For example, `bitoarch mcp-tool-info search_code` |
+| `bitoarch mcp-tool-info <name>` | Show details for one MCP tool | `bitoarch mcp-tool-info search_code` |
 
 ### SSO management
 
@@ -899,7 +902,6 @@ bitoarch update
 
 ## 12. Upgrading AI Architect
 
-[](#overview)
 
 Upgrade your AI Architect installation to the latest version while preserving your data and configuration.
 The upgrade process:
@@ -931,7 +933,6 @@ bitoarch upgrade --version=1.8.0    # specific version
 
 ### Option 2: Upgrade from external location
 
-[](#option-3-upgrade-from-external-location)
 
 If you need to run the upgrade from outside your installation directory (useful for **version 1.0.0**), use the `--old-path` parameter:
 
