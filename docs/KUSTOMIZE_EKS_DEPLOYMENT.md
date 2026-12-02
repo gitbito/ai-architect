@@ -116,6 +116,7 @@ Replace every placeholder, angle brackets included. The namespace in every examp
 | `<EFS_ID>` | Your EFS file system id (`fs-...`) |
 | `<AP_DATA>` … `<AP_INSIGHTS>` | The EFS access point id (`fsap-...`) for each volume |
 | `<ALLOWED_CIDRS>` | The client address ranges an internet-facing ALB accepts, comma-separated, for example `10.0.0.0/8,192.168.0.0/16` |
+| `<GROUP_NAME>` | The name of an ALB group, when Ingresses share one load balancer |
 | `<EFS_CLASS>` | The name of your existing EFS storage class |
 | `<EBS_CLASS>` | The name of your existing EBS storage class |
 | `<EBS_CSI_ROLE>` | The IAM role of the EBS CSI driver |
@@ -3418,7 +3419,7 @@ kubectl kustomize aiarchitect/overlays/prod | yq 'select(.kind == "Deployment" a
 
 ### Repository size limit
 
-cis-config and cis-manager skip a repository larger than `CIS_REPO_SIZE_LIMIT`, 5 GiB by default, with the reason "Repository size (… bytes) exceeds limit (… bytes)". To index larger repositories, raise the limit, and raise the worker's memory limit and heap above with it: a larger repository needs a larger heap.
+cis-manager skips a repository larger than `CIS_REPO_SIZE_LIMIT`, 5 GiB by default, with the reason "Repository size (… bytes) exceeds limit (… bytes)". To index larger repositories, raise the limit, and raise the worker's memory limit and heap above with it: a larger repository needs a larger heap.
 
 *File:* `aiarchitect/overlays/prod/kustomization.yaml`
 
@@ -3460,7 +3461,7 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n 'CIS_REPO_SIZE_LIMIT:'
 |----|----|----|
 | `CIS_MODULE_BASIC_INDEX_NODE_HEAP_MB` | Heap of the Node.js indexer that cis-worker starts for the basic index of each repository, in MB. The worker passes it to the indexer as `--max-old-space-size`, after lowering it to its memory limit less a quarter, at least 1024 MB: at the default limit of 7Gi that ceiling is 5376 MB. Raising only the limit leaves the heap at 5120 MB; raising only the heap stops at the ceiling. **Not the same as:** `NODE_MAX_OLD_SPACE_SIZE`, which does not set the indexer's heap. | **Type:** Integer (MB); **Default:** `5120`; **Valid values:** A whole number above 0; anything else keeps 5120; **Set in:** `bitoarch-env-all`; **Read by:** cis-worker |
 | `WORKER_MEMORY_LIMIT` | Hard memory cap of cis-worker, in the entry `bitoarch-resources`. Every indexer the worker runs at once shares it. | **Type:** Memory quantity; **Default:** `7Gi`; **Valid values:** A memory quantity at or above `WORKER_MEMORY_REQUEST`; **Set in:** `bitoarch-resources` |
-| `CIS_REPO_SIZE_LIMIT` | The largest repository AI Architect indexes, in bytes. A larger repository is skipped with the reason "Repository size (… bytes) exceeds limit (… bytes)". | **Type:** Integer (bytes); **Default:** `5368709120` (5 GiB); **Valid values:** A whole number of bytes above 0. `0` or less skips every repository; a value that is not a whole number is ignored, and cis-manager then uses its built-in 500 MiB; **Set in:** `bitoarch-env-all`; **Read by:** cis-config and cis-manager |
+| `CIS_REPO_SIZE_LIMIT` | The largest repository AI Architect indexes, in bytes. A larger repository is skipped with the reason "Repository size (… bytes) exceeds limit (… bytes)". | **Type:** Integer (bytes); **Default:** `5368709120` (5 GiB); **Valid values:** A whole number of bytes above 0. `0` or less skips every repository; a value that is not a whole number is ignored, and cis-manager then uses its built-in 500 MiB; **Set in:** `bitoarch-env-all`; **Read by:** cis-manager and the `bitoarch` CLI |
 
 </details>
 
@@ -3630,7 +3631,7 @@ kubectl kustomize aiarchitect/overlays/prod | grep -n -E 'SCHEDULER_|CIS_REPO_SI
 | `SCHEDULER_BASIC_INDEX_INTERVAL` | How often the basic index of each repository runs: code search and symbols. It sets the starting schedule of a new install; once the schedule is saved, the console's **Schedule** page changes it. | **Type:** Duration or cron; **Default:** `1h` in the package; **Valid values:** A duration (`30m`, `6h`, `1d`, `1w`, `1mo`) or a five-field cron expression; at least one second; **Set in:** `bitoarch-env-all`; **Read by:** cis-config |
 | `SCHEDULER_INDEX_INTERVAL` | How often the full index runs, AI index included. Starting schedule only, as above. | **Type:** Duration or cron; **Default:** `1d` in the package; **Valid values:** As above; **Set in:** `bitoarch-env-all` |
 | `CIS_SCHEDULER_ENABLED` | Runs the scheduled index runs. With `false`, indexing runs only when started by hand. | **Type:** Boolean; **Default:** `true`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all`; **Read by:** cis-manager |
-| `CIS_REPO_SIZE_LIMIT` | The largest repository AI Architect indexes, in bytes. A larger repository is skipped with the reason "Repository size (… bytes) exceeds limit (… bytes)". | **Type:** Integer (bytes); **Default:** `5368709120` (5 GiB); **Valid values:** A whole number of bytes above 0. `0` or less skips every repository; a value that is not a whole number is ignored, and cis-manager then uses its built-in 500 MiB; **Set in:** `bitoarch-env-all`; **Read by:** cis-config and cis-manager |
+| `CIS_REPO_SIZE_LIMIT` | The largest repository AI Architect indexes, in bytes. A larger repository is skipped with the reason "Repository size (… bytes) exceeds limit (… bytes)". | **Type:** Integer (bytes); **Default:** `5368709120` (5 GiB); **Valid values:** A whole number of bytes above 0. `0` or less skips every repository; a value that is not a whole number is ignored, and cis-manager then uses its built-in 500 MiB; **Set in:** `bitoarch-env-all`; **Read by:** cis-manager and the `bitoarch` CLI |
 | `CIS_MODULE_XMCP_DEFAULT_BRANCH_ONLY` | Indexes only each repository's default branch. It excludes the two branch settings below, and the indexer stops the run if the working tree is on another branch, so turn it on deliberately. | **Type:** Boolean; **Default:** `false`; **Valid values:** `true`, `false`; **Set in:** `bitoarch-env-all` |
 | `CIS_MODULE_XMCP_MAX_BRANCHES_PER_REPO` | The most branches indexed per repository. | **Type:** Integer; **Default:** `50`; **Valid values:** A whole number above 0; **Set in:** `bitoarch-env-all` |
 | `CIS_MODULE_XMCP_ACTIVE_BRANCH_DAYS` | Indexes only branches with a commit in this many days. | **Type:** Integer (days); **Default:** `60`; **Valid values:** A whole number of days; **Set in:** `bitoarch-env-all` |
