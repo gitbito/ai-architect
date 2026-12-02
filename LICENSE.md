@@ -27,7 +27,7 @@ For your organization's internal use, you may:
 Unless Bito agrees in writing, you may not:
 
 1. Give, sell, rent, publish or sublicense the Package, or a changed copy of it, to anyone outside your organization.
-2. Change the Package's scripts, Helm chart, Kustomize base (`kustomize/base/`) or components, except as its documentation describes.
+2. Change the Package's scripts, Helm chart, Kustomize base (`base/`) or components (`components/`), except as its documentation describes.
 3. Reverse engineer, decompile or disassemble the Bito container images, except where the law allows it despite this limit.
 4. Change, copy or share license keys, remove, disable or work around the license checks, or use the Package for more developers than your license allows.
 5. Remove or change copyright, license or trademark notices.
