@@ -38,15 +38,22 @@
 bito_api_key: ""
 
 # OPTIONAL: online | offline. "online" when this machine can reach Bito: the
-# license is fetched and renewed automatically. "offline" for an air-gapped
-# install: no connection to Bito is made, and the license key below comes from
-# Bito by email or USB. Leave blank to be asked at install time; an unattended
-# install (AUTO_SETUP, or no terminal) left blank goes online.
+# license is fetched from Bito. "offline" for an air-gapped install: no
+# connection to Bito is made, and the license comes from your license server
+# (license_server_url) or is a key from Bito (license_key). Leave blank to be
+# asked at install time; an unattended install (AUTO_SETUP, or no terminal) left
+# blank goes online.
 connectivity: ""
 
-# OPTIONAL: the Bito-signed license key for an offline install (one line,
-# starting with BITO1.). Get one with 'bitoarch license request'. Online
-# installs leave it blank.
+# OPTIONAL: the license server an offline install gets its license from
+# (http:// or https://). Leave blank for manual activation: the license key
+# below, from Bito. Leave blank to be asked at install time; an unattended
+# offline install left blank uses manual activation. Online installs ignore it.
+license_server_url: ""
+
+# OPTIONAL: the Bito-signed license key for an offline install without a license
+# server (one line, starting with BITO1.). Get one with 'bitoarch license
+# request'. Online and license-server installs leave it blank.
 license_key: ""
 
 # OPTIONAL: set to "true" only for an air-gapped install on your own LLM (BYOK):

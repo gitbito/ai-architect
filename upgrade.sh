@@ -115,7 +115,7 @@ detect_docker_compose() {
 detect_current_version() {
     local install_dir="$1"
     local versions_file="${install_dir}/versions/service-versions.json"
-
+    
     if [[ -f "$versions_file" ]]; then
         # Try with jq first
         if command -v jq >/dev/null 2>&1; then
@@ -124,7 +124,7 @@ detect_current_version() {
             # Fallback to grep/cut
             CURRENT_VERSION=$(grep -m1 '"version":' "$versions_file" 2>/dev/null | cut -d'"' -f4 || echo "unknown")
         fi
-
+        
         log_silent "Detected current version: $CURRENT_VERSION"
         return 0
     else
@@ -178,7 +178,7 @@ detect_deployment_type() {
     # For 1.4.x+: file is in /usr/local or ~/.local (standard paths)
     # For older versions (1.3.x): file is in OLD_DIR
     local deployment_type_file=""
-
+    
     if [[ -f "${OLD_DIR}/.deployment-type" ]] && [[ ! -L "${OLD_DIR}/.deployment-type" ]]; then
         deployment_type_file="${OLD_DIR}/.deployment-type"
     elif [[ -f "/usr/local/etc/bitoarch/.deployment-type" ]]; then
@@ -229,18 +229,58 @@ _upgrade_install_offline() {
     [ "$value" = "offline" ]
 }
 
-# Resolve the customer's active .env-bitoarch: install-dir copy for 1.3.x,
-# standard config dir for 1.4.x+.
-_resolve_old_env() {
-    if [ -f "${OLD_DIR}/.env-bitoarch" ]; then
-        echo "${OLD_DIR}/.env-bitoarch"
-    elif [ -f "${BITOARCH_SYSTEM_CONFIG_DIR}/.env-bitoarch" ]; then
-        echo "${BITOARCH_SYSTEM_CONFIG_DIR}/.env-bitoarch"
+# The standard config dir that holds a live .env-bitoarch (1.4.x+), or nothing
+# for a 1.3.x install whose only config is the install folder's file. Same order
+# as path-manager: system dir, then user dir.
+_standard_config_dir() {
+    if [ -f "${BITOARCH_SYSTEM_CONFIG_DIR}/.env-bitoarch" ]; then
+        echo "${BITOARCH_SYSTEM_CONFIG_DIR}"
     elif [ -f "${HOME}/.local/bitoarch/etc/.env-bitoarch" ]; then
-        echo "${HOME}/.local/bitoarch/etc/.env-bitoarch"
+        echo "${HOME}/.local/bitoarch/etc"
+    fi
+}
+
+# Resolve the customer's active .env-bitoarch: the standard config dir for
+# 1.4.x+, the install-dir file for 1.3.x. The standard dir wins even when the
+# install folder holds a regular file: earlier upgrades left a copy there that
+# goes stale on the first config change.
+_resolve_old_env() {
+    local std
+    std="$(_standard_config_dir)"
+    if [ -n "$std" ]; then
+        echo "${std}/.env-bitoarch"
     else
         echo "${OLD_DIR}/.env-bitoarch"
     fi
+}
+
+# Make <install_dir>/.env-bitoarch a link to the live config, as a fresh install
+# does (deploy_services). Upgrades used to copy the file there instead (and
+# Kubernetes upgrades removed it), so the install folder's scripts -- the
+# previous release's backup.sh among them -- read a stale config or none.
+# A differing stale copy is kept beside the link. No-op for 1.3.x installs
+# (no standard config) or when the folder cannot be written.
+_relink_install_env() {
+    local dir="$1" std target link
+    [ -n "$dir" ] && [ -d "$dir" ] || return 0
+    std="$(_standard_config_dir)"
+    [ -n "$std" ] || return 0
+    target="${std}/.env-bitoarch"
+    link="${dir}/.env-bitoarch"
+    local _lib kept
+    if ! _lib="$(_upgrade_lib install-env-link.sh)"; then
+        log_silent "install-env-link.sh not found; ${link} left as it is"
+        return 0
+    fi
+    # shellcheck source=lib/install-env-link.sh
+    . "$_lib"
+    if kept="$(bitoarch_link_install_env "$dir" "$target")"; then
+        log_silent "Linked ${link} -> ${target}"
+        [ -n "$kept" ] && msg_info "${link} was an out-of-date copy of ${target}; it now links there (old copy kept as ${kept})"
+    else
+        msg_warn "Could not link ${link} to ${target}"
+    fi
+    return 0
 }
 
 # Resolve the install dir to upgrade, in priority order:
@@ -334,7 +374,7 @@ parse_args() {
                 ;;
         esac
     done
-
+    
     # Determine OLD_DIR via the resolver cascade (--old-path → CLI symlink →
     # prompt). Validates against standard config dir so fresh Docker/K8s
     # installs (env only in /usr/local/etc/bitoarch) are accepted.
@@ -342,13 +382,13 @@ parse_args() {
 
     PARENT_DIR="$(dirname "$OLD_DIR")"
     OLD_ENV="$(_resolve_old_env)"
-
+    
     # Detect deployment type first
     detect_deployment_type
-
+    
     # Detect current version and determine upgrade mode
     detect_current_version "$OLD_DIR"
-
+    
     msg_info "Current version: $CURRENT_VERSION"
 
     if [[ "$DEPLOYMENT_TYPE" == "kubernetes" ]]; then
@@ -361,7 +401,7 @@ parse_args() {
     fi
 
     log_silent "Upgrade mode: $UPGRADE_MODE (deployment: $DEPLOYMENT_TYPE, version: $CURRENT_VERSION)"
-
+    
     if [[ -n "$CUSTOM_URL" ]] && [[ "$TARGET_VERSION" != "latest" ]]; then
         msg_error "Cannot use both --url and --version"
         exit 1
@@ -371,14 +411,14 @@ parse_args() {
 # Check prerequisites
 check_prerequisites() {
     msg_info "Checking system requirements..."
-
+    
     local missing=()
     for tool in curl tar jq; do
         if ! command -v "$tool" >/dev/null 2>&1; then
             missing+=("$tool")
         fi
     done
-
+    
     if [[ ${#missing[@]} -gt 0 ]]; then
         msg_error "Missing required tools: ${missing[*]}"
         msg_info "Install them:"
@@ -386,11 +426,11 @@ check_prerequisites() {
         msg_info "  Ubuntu: apt-get install ${missing[*]}"
         exit 1
     fi
-
+    
     # Kubernetes-specific prerequisites
     if [[ "$UPGRADE_MODE" == "kubernetes" ]]; then
         msg_info "Checking Kubernetes prerequisites..."
-
+        
         # Check kubectl
         if ! command -v kubectl >/dev/null 2>&1; then
             msg_error "kubectl not found (required for Kubernetes deployment)"
@@ -399,7 +439,7 @@ check_prerequisites() {
             msg_info "  Ubuntu: sudo apt-get install -y kubectl"
             exit 1
         fi
-
+        
         # Check helm
         if ! command -v helm >/dev/null 2>&1; then
             msg_error "Helm not found (required for Kubernetes deployment)"
@@ -408,14 +448,14 @@ check_prerequisites() {
             msg_info "  Ubuntu: curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash"
             exit 1
         fi
-
+        
         # Check kubectl connectivity
         if ! kubectl cluster-info >/dev/null 2>&1; then
             msg_error "Cannot connect to Kubernetes cluster"
             msg_info "Please ensure kubectl is configured correctly"
             exit 1
         fi
-
+        
         log_silent "Kubernetes prerequisites verified: kubectl and helm found"
         msg_success "Kubernetes prerequisites verified"
     else
@@ -424,7 +464,7 @@ check_prerequisites() {
             msg_error "Docker is not running"
             exit 1
         fi
-
+        
         # Detect docker compose command for ALL non-k8s modes (embedded +
         # standalone use it). Previously gated on standalone only, which made
         # embedded silently fall through to `docker compose` even on hosts
@@ -436,19 +476,19 @@ check_prerequisites() {
         fi
         log_silent "Using docker compose command: $DOCKER_COMPOSE_CMD"
     fi
-
+    
     msg_success "System requirements verified"
 }
 
 # Verify old installation
 verify_old_installation() {
     msg_info "Verifying existing installation..."
-
+    
     if [[ ! -d "$OLD_DIR" ]]; then
         msg_error "Old installation not found: $OLD_DIR"
         exit 1
     fi
-
+    
     # Check for config files in multiple locations
     # For 1.4.x+: files might be in /usr/local or ~/.local (standard paths)
     # For older versions (1.3.x): files are in OLD_DIR
@@ -470,17 +510,17 @@ verify_old_installation() {
             log_silent "Config found via symlink in OLD_DIR"
         fi
     fi
-
+    
     if [[ "$config_found" == "false" ]]; then
         msg_error "Configuration not found"
         exit 1
     fi
-
+    
     if [[ ! -f "${OLD_DIR}/setup.sh" ]]; then
         msg_error "setup.sh not found in: $OLD_DIR"
         exit 1
     fi
-
+    
     msg_success "Existing installation verified"
 }
 
@@ -565,6 +605,24 @@ check_indexing_not_running() {
     fi
 }
 
+# Whether create_pre_upgrade_backup took a backup (UPGRADE_BACKUP_ENABLED is
+# not false). It runs in a subshell, so read the setting rather than a flag.
+_upgrade_backup_was_taken() {
+    local v
+    v=$(grep -m1 '^UPGRADE_BACKUP_ENABLED=' "$(_resolve_old_env)" 2>/dev/null | cut -d= -f2- | tr -d '"'"'")
+    [[ "${v:-true}" != "false" ]]
+}
+
+# First existing copy of a helper lib: beside this script, else in the new
+# package (upgrade.sh can run via --source from outside an install).
+_upgrade_lib() {
+    local name="$1" f
+    for f in "$(dirname "${BASH_SOURCE[0]}")/lib/${name}" "${NEW_DIR:+${NEW_DIR}/scripts/lib/${name}}"; do
+        [[ -n "$f" && -f "$f" ]] && { echo "$f"; return 0; }
+    done
+    return 1
+}
+
 # Pre-upgrade restore point. Runs the old install's bundled backup.sh (DB dump
 # + configs + indexed data) against the still-running old stack, so a bad
 # upgrade can be rolled back with restore.sh. Gated by UPGRADE_BACKUP_ENABLED
@@ -600,20 +658,37 @@ create_pre_upgrade_backup() {
         msg_info "Older backup script detected; taking a quick pre-upgrade backup (DB dump + configs only)"
     fi
 
-    msg_info "Creating pre-upgrade backup (restore point for rollback)..."
-    if ! bash "$backup_script" "${backup_args[@]}" >>"${LOG_FILE:-/dev/null}" 2>&1; then
+    # The backup folder is BACKUP_PATH from the config: the container mount path,
+    # root-owned on the host. Create it (through sudo when needed) before the
+    # backup script runs, so a non-root upgrade does not abort on mkdir.
+    local backup_dir _bd_lib
+    if _bd_lib="$(_upgrade_lib backup-dir.sh)"; then
+        # shellcheck source=lib/backup-dir.sh
+        . "$_bd_lib"
+        backup_dir="$(bitoarch_backup_dir_from_env "$old_env")"
+        if ! bitoarch_ensure_backup_dir "$backup_dir"; then
+            msg_error "Pre-upgrade backup impossible: ${backup_dir} does not exist or is not writable by $(id -un)."
+            msg_error "Create it with: $(bitoarch_backup_dir_fix_hint "$backup_dir")"
+            msg_error "Or set UPGRADE_BACKUP_ENABLED=false in .env-bitoarch to upgrade without a restore point."
+            exit 1
+        fi
+    fi
+
+    msg_info "Creating pre-upgrade backup (restore point)..."
+    # The guarded form: bash 3.2 calls an empty array unbound under set -u.
+    if ! bash "$backup_script" ${backup_args[@]+"${backup_args[@]}"} >>"${LOG_FILE:-/dev/null}" 2>&1; then
         msg_error "Pre-upgrade backup failed — aborting upgrade (no restore point; details in ${LOG_FILE})."
         msg_error "Fix the backup issue, or set UPGRADE_BACKUP_ENABLED=false in .env-bitoarch to upgrade without one."
         exit 1
     fi
 
-    # Name the restore point so the operator can roll back without digging.
+    # Name the restore point so the operator can find it without digging.
     local backup_path latest_backup
-    backup_path=$(grep -m1 '^BACKUP_PATH=' "$old_env" 2>/dev/null | cut -d= -f2- | tr -d '"' | tr -d "'")
+    backup_path="${backup_dir:-$(grep -m1 '^BACKUP_PATH=' "$old_env" 2>/dev/null | cut -d= -f2- | tr -d '"' | tr -d "'")}"
     latest_backup=$(find "${backup_path:-/opt/cis/backups}" -maxdepth 1 -name "backup_*.tar.gz" -type f 2>/dev/null | sort -r | head -1)
     if [[ -n "$latest_backup" ]]; then
         msg_success "Pre-upgrade backup created: $(basename "$latest_backup")"
-        msg_info "Rollback: ${OLD_DIR}/scripts/restore.sh $(basename "$latest_backup" .tar.gz)"
+        msg_info "Restore point: restore this data with ${OLD_DIR}/scripts/restore.sh $(basename "$latest_backup" .tar.gz)"
     else
         msg_success "Pre-upgrade backup created (see ${LOG_FILE} for its location)"
     fi
@@ -623,7 +698,7 @@ create_pre_upgrade_backup() {
 download_package() {
     local version="$1"
     local download_url="$2"
-
+    
     msg_info "Downloading version ${version}..." >&2
     log_silent "Download URL: $download_url"
 
@@ -642,19 +717,19 @@ download_package() {
         rm -rf "$TEMP_DOWNLOAD_DIR"
         exit 1
     fi
-
+    
     if [[ ! -f "$tarball_path" ]]; then
         msg_error "Downloaded file not created" >&2
         rm -rf "$TEMP_DOWNLOAD_DIR"
         exit 1
     fi
-
+    
     if [[ ! -s "$tarball_path" ]]; then
         msg_error "Downloaded file is empty" >&2
         rm -rf "$TEMP_DOWNLOAD_DIR"
         exit 1
     fi
-
+    
     # SCRIPT_DIR is repointed at the new tree later in the upgrade, so resolve
     # the helper from this script's own location instead.
     local _va_lib="$(dirname "${BASH_SOURCE[0]}")/lib/verify-artifact.sh"
@@ -681,7 +756,7 @@ download_package() {
 
     local size_mb=$(du -m "$tarball_path" | cut -f1)
     msg_success "Package downloaded (${size_mb}MB)" >&2
-
+    
     # Only output the path to stdout (everything else goes to stderr)
     echo "$tarball_path"
 }
@@ -690,45 +765,45 @@ download_package() {
 extract_package() {
     local tarball_path="$1"
     local version="$2"
-
+    
     msg_info "Extracting package..."
-
+    
     local timestamp=$(date +%Y%m%d_%H%M%S)
     NEW_DIR="${PARENT_DIR}/bito-ai-architect-${version}-${timestamp}"
-
+    
     mkdir -p "$NEW_DIR"
-
+    
     # Extract with strip-components=1 to remove the top-level directory from tarball
     if ! tar -xzf "$tarball_path" --strip-components=1 -C "$NEW_DIR" 2>&1 | tee -a "$LOG_FILE" >/dev/null; then
         msg_error "Extraction failed"
         rm -rf "$NEW_DIR"
         exit 1
     fi
-
+    
     # Verify critical files exist
     if [[ ! -f "${NEW_DIR}/setup.sh" ]]; then
         msg_error "Invalid package (missing setup.sh)"
         rm -rf "$NEW_DIR"
         exit 1
     fi
-
+    
     if [[ ! -f "${NEW_DIR}/bitoarch" ]]; then
         msg_error "Invalid package (missing bitoarch)"
         rm -rf "$NEW_DIR"
         exit 1
     fi
-
+    
     if [[ ! -d "${NEW_DIR}/scripts/lib" ]]; then
         msg_error "Invalid package (missing scripts/lib directory)"
         rm -rf "$NEW_DIR"
         exit 1
     fi
-
+    
     # Make scripts executable
     chmod +x "${NEW_DIR}/setup.sh"
     chmod +x "${NEW_DIR}/bitoarch"
     [[ -f "${NEW_DIR}/scripts/upgrade.sh" ]] && chmod +x "${NEW_DIR}/scripts/upgrade.sh"
-
+    
     msg_success "Package extracted to: $NEW_DIR"
 }
 
@@ -738,12 +813,12 @@ extract_package() {
 merge_new_env_configs() {
     local env_file="$1"
     local default_env_file="${NEW_DIR}/.env-bitoarch.default"
-
+    
     if [[ ! -f "$default_env_file" ]]; then
         log_silent "Skipping env config merge - default file not found: $default_env_file"
         return 0
     fi
-
+    
     if [[ ! -f "$env_file" ]]; then
         log_silent "Skipping env config merge - env file not found: $env_file"
         return 0
@@ -789,7 +864,7 @@ patch_env_with_images() {
 
     local images_exist=false
     grep -q "CIS_CONFIG_IMAGE=" "$env_file" 2>/dev/null && images_exist=true
-
+    
     # Read versions and image bases from NEW version's versions/service-versions.json
     local cis_config_version cis_config_image_base
     local cis_manager_version cis_manager_image_base
@@ -802,16 +877,16 @@ patch_env_with_images() {
     if command -v jq >/dev/null 2>&1 && [[ -f "$versions_file" ]]; then
         cis_config_version=$(jq -r '.services."cis-config".version' "$versions_file" 2>/dev/null || echo "latest")
         cis_config_image_base=$(jq -r '.services."cis-config".image' "$versions_file" 2>/dev/null || echo "docker.io/bitoai/cis-config")
-
+        
         cis_manager_version=$(jq -r '.services."cis-manager".version' "$versions_file" 2>/dev/null || echo "latest")
         cis_manager_image_base=$(jq -r '.services."cis-manager".image' "$versions_file" 2>/dev/null || echo "docker.io/bitoai/cis-manager")
-
+        
         cis_provider_version=$(jq -r '.services."cis-provider".version' "$versions_file" 2>/dev/null || echo "latest")
         cis_provider_image_base=$(jq -r '.services."cis-provider".image' "$versions_file" 2>/dev/null || echo "docker.io/bitoai/xmcp")
-
+        
         cis_tracker_version=$(jq -r '.services."cis-tracker".version' "$versions_file" 2>/dev/null || echo "latest")
         cis_tracker_image_base=$(jq -r '.services."cis-tracker".image' "$versions_file" 2>/dev/null || echo "docker.io/bitoai/cis-tracking")
-
+        
         mysql_version=$(jq -r '.services."mysql".version' "$versions_file" 2>/dev/null || echo "8.0")
         mysql_image_base=$(jq -r '.services."mysql".image' "$versions_file" 2>/dev/null || echo "mysql")
 
@@ -850,7 +925,7 @@ patch_env_with_images() {
                "$temporal_image_base:$temporal_version" \
                "$cis_worker_image_base:$cis_worker_version"; do
         case "$_iv" in
-            null:*|*:null|:*|*:|*[[:space:]]*)
+            null:*|*:null|:*|*:|*[[:space:]]*) 
                 msg_error "Unusable image reference '"'"'${_iv}'"'"' from ${versions_file} -- aborting before the env file is rewritten"
                 return 1
                 ;;
@@ -887,7 +962,7 @@ TEMPORAL_IMAGE=${temporal_image_base}:${temporal_version}
 CIS_WORKER_IMAGE=${cis_worker_image_base}:${cis_worker_version}
 EOF
     fi
-
+    
     # Also update VERSION variables if they're empty
     if grep -q "^CIS_CONFIG_VERSION=$" "$env_file" 2>/dev/null; then
         sed -i.bak "s/^CIS_CONFIG_VERSION=$/CIS_CONFIG_VERSION=${cis_config_version}/" "$env_file"
@@ -901,10 +976,10 @@ EOF
     if grep -q "^CIS_TRACKER_VERSION=$" "$env_file" 2>/dev/null; then
         sed -i.bak "s/^CIS_TRACKER_VERSION=$/CIS_TRACKER_VERSION=${cis_tracker_version}/" "$env_file"
     fi
-
+    
     # Clean up sed backup files
     rm -f "${env_file}.bak"
-
+    
     log_silent "Patched env with images: config=${cis_config_version}, manager=${cis_manager_version}, provider=${cis_provider_version}, tracker=${cis_tracker_version}, mysql=${mysql_version}, temporal=${temporal_version}, worker=${cis_worker_version}"
 }
 
@@ -934,7 +1009,7 @@ _migrate_docs_provider_toggles() {
 # Migrate configuration
 migrate_config() {
     msg_info "Migrating configuration..."
-
+    
     # Backup old .env-bitoarch before migration
     if [ -f "${OLD_DIR}/.env-bitoarch" ]; then
         # Determine standard backup directory
@@ -944,11 +1019,11 @@ migrate_config() {
         else
             backup_var_dir="${HOME}/.local/bitoarch/var"
         fi
-
+        
         local backup_dir="${backup_var_dir}/backups/configs/env"
         local timestamp=$(date +%Y%m%d_%H%M%S)
         local backup_file="${backup_dir}/.env-bitoarch.backup.${timestamp}"
-
+        
         # Create backup directory
         mkdir -p "$backup_dir" 2>/dev/null || {
             if command -v sudo >/dev/null 2>&1; then
@@ -956,7 +1031,7 @@ migrate_config() {
                 sudo chown -R "$USER:$(id -gn)" "$backup_dir"
             fi
         }
-
+        
         # Create backup
         if cp "${OLD_DIR}/.env-bitoarch" "$backup_file" 2>>"${LOG_FILE:-/dev/null}"; then
             log_silent "Config backup saved to: $backup_file"
@@ -964,37 +1039,32 @@ migrate_config() {
         else
             msg_warn "Could not create config backup (non-critical)"
         fi
-
+        
         # Rotate old backups (keep latest 5)
         local retention=5
         local backup_pattern="${backup_dir}/.env-bitoarch.backup.*"
         local existing_backups=$(ls -t $backup_pattern 2>/dev/null | wc -l | tr -d ' ')
-
+        
         if [ "$existing_backups" -gt "$retention" ]; then
             ls -t $backup_pattern 2>/dev/null | tail -n +$((retention + 1)) | xargs rm -f 2>/dev/null || true
             log_silent "Rotated old backups (keeping latest ${retention})"
         fi
     fi
-
+    
     NEW_ENV="${NEW_DIR}/.env-bitoarch"
-
+    
     # Determine config source directory
     # For 1.4.x+: configs are in /usr/local or ~/.local (standard paths)
     # For older versions (1.3.x): configs are regular files in OLD_DIR
-    local config_source="$OLD_DIR"
-
-    if [[ -f "${OLD_DIR}/.env-bitoarch" ]] && [[ ! -L "${OLD_DIR}/.env-bitoarch" ]]; then
-        config_source="$OLD_DIR"
-    elif [[ -f "/usr/local/etc/bitoarch/.env-bitoarch" ]]; then
-        config_source="/usr/local/etc/bitoarch"
-    elif [[ -f "${HOME}/.local/bitoarch/etc/.env-bitoarch" ]]; then
-        config_source="${HOME}/.local/bitoarch/etc"
-    elif [[ -L "${OLD_DIR}/.env-bitoarch" ]] && [[ -f "${OLD_DIR}/.env-bitoarch" ]]; then
-        config_source="$OLD_DIR"
-    fi
+    # The standard config dir is the live one whenever it exists; a regular file
+    # in OLD_DIR is the config only on 1.3.x. Preferring that file made every
+    # second upgrade carry a stale copy over the live config.
+    local config_source
+    config_source="$(_standard_config_dir)"
+    [[ -n "$config_source" ]] || config_source="$OLD_DIR"
 
     log_silent "Config source: $config_source"
-
+    
     # Copy env files from detected source
     [[ -f "${config_source}/.env-bitoarch" ]] && cp "${config_source}/.env-bitoarch" "${NEW_DIR}/.env-bitoarch"
     [[ -f "${config_source}/.env-llm-bitoarch" ]] && cp "${config_source}/.env-llm-bitoarch" "${NEW_DIR}/.env-llm-bitoarch"
@@ -1015,7 +1085,7 @@ migrate_config() {
     else
         echo "docker-compose" > "${NEW_DIR}/.deployment-type"
     fi
-
+    
     # Merge new config keys from default env file (adds missing keys with default values)
     if [[ -f "$NEW_ENV" ]]; then
         merge_new_env_configs "$NEW_ENV"
@@ -1296,10 +1366,19 @@ EOF
 
 # Remove leftover ai-architect-* containers and network so the new compose-up
 # doesn't collide on container_name. Idempotent. Output → setup.log.
+# Removes the old and new releases' own containers (their fixed container_name
+# values) so `compose up` can reuse the names, and the platform's compose
+# networks. Plugin containers and anything else named ai-architect-* are left
+# alone: the plugin lifecycle re-deploys plugins after the base is up.
 _cleanup_previous_containers() {
-    docker ps -a --filter "name=ai-architect" --format "{{.Names}}" \
-        | xargs -r docker rm -f >> "$LOG_FILE" 2>&1 || true
-    docker network ls --format "{{.Name}}" | grep -F "ai-architect-network" \
+    local _pc_lib
+    if _pc_lib="$(_upgrade_lib platform-containers.sh)"; then
+        # shellcheck source=lib/platform-containers.sh
+        . "$_pc_lib"
+        platform_remove_containers "${OLD_DIR}/docker-compose.yml" "${NEW_DIR}/docker-compose.yml" \
+            >> "$LOG_FILE" 2>&1 || true
+    fi
+    docker network ls --format "{{.Name}}" | grep -E '(^|_)ai-architect-network$' \
         | xargs -r docker network rm >> "$LOG_FILE" 2>&1 || true
 }
 
@@ -1497,6 +1576,8 @@ start_new_version() {
     done
 
     log_silent "Configs synced to $standard_config_dir"
+    # The install folder links to the live config, as on a fresh install.
+    _relink_install_env "$NEW_DIR"
 
     _cleanup_previous_containers
 
@@ -1605,9 +1686,9 @@ stop_old_version() {
 # Stop old version - STANDALONE MODE (direct docker commands)
 stop_old_version_standalone() {
     log_silent "Stopping old version services..."
-
+    
     local old_containers=$(docker ps --filter "name=ai-architect" --format "{{.Names}}" 2>/dev/null)
-
+    
     if [[ -n "$old_containers" ]]; then
         log_silent "Stopping old containers..."
         log_silent "Containers to stop: $old_containers"
@@ -1666,18 +1747,18 @@ upgrade_kubernetes() {
         msg_info "This doesn't appear to be a Kubernetes deployment"
         exit 1
     fi
-
+    
     cd "$NEW_DIR" || exit 1
-
+    
     # Copy deployment type marker
     echo "kubernetes" > "${NEW_DIR}/.deployment-type"
-
+    
     # Regenerate Helm values from migrated .env file
     msg_info "Generating Helm values from configuration..."
-
+    
     # Set SCRIPT_DIR for values-generator.sh
     export SCRIPT_DIR="$NEW_DIR"
-
+    
     # CRITICAL: Determine standard config directory BEFORE sourcing path-manager.sh
     # This prevents path-manager's auto init_paths from detecting "legacy" layout
     local standard_config_dir
@@ -1693,7 +1774,7 @@ upgrade_kubernetes() {
             standard_config_dir="${HOME}/.local/bitoarch/etc"
         fi
     fi
-
+    
     # Set path variables for values-generator.sh
     export BITOARCH_CONFIG_DIR="$standard_config_dir"
     # Also set VAR_DIR based on the chosen standard config path
@@ -1702,7 +1783,7 @@ upgrade_kubernetes() {
     else
         export BITOARCH_VAR_DIR="${HOME}/.local/bitoarch/var"
     fi
-
+    
     # NOTE: We don't source path-manager.sh here for K8s upgrades because:
     # 1. We don't use any of its functions (no get_config_dir calls)
     # 2. It would auto-call init_paths and override our BITOARCH_CONFIG_DIR setting
@@ -1718,6 +1799,8 @@ upgrade_kubernetes() {
         fi
     done
     log_silent "Configs synced to $standard_config_dir"
+    # The install folder links to the live config, as on a fresh install.
+    _relink_install_env "$NEW_DIR"
 
     # Update bitoarch CLI symlink to new installation.
     # Must use scripts/bitoarch.sh (correctly resolves lib/ via scripts/), not root bitoarch.
@@ -1755,7 +1838,7 @@ upgrade_kubernetes() {
         msg_error "The values-generator.sh script completed but didn't create the output file"
         exit 1
     fi
-
+    
     msg_info "Using values file: $values_file"
 
     # Multi-node static NFS: ensure the shared PVs exist before helm upgrade
@@ -1769,7 +1852,7 @@ upgrade_kubernetes() {
     # Perform Helm upgrade
     msg_info "Upgrading Helm release..."
     msg_info "This may take 2-5 minutes (pulling images, updating pods)..."
-
+    
     if helm upgrade bitoarch "${NEW_DIR}/helm-bitoarch" \
         --namespace "$namespace" \
         --values "$values_file" \
@@ -1868,37 +1951,37 @@ upgrade_kubernetes() {
 # Check Kubernetes deployment status
 check_kubernetes_services() {
     msg_info "Verifying Kubernetes deployment..."
-
+    
     local namespace="bito-ai-architect"
-
+    
     # Wait for pods to be ready
     local max_attempts=30
     local attempt=1
-
+    
     while [ $attempt -le $max_attempts ]; do
         local ready_pods=$(kubectl get pods -n "$namespace" -o jsonpath='{range .items[?(@.status.conditions[?(@.type=="Ready")].status=="True")]}{.metadata.name}{"\n"}{end}' 2>/dev/null | wc -l | xargs)
         local total_pods=$(kubectl get pods -n "$namespace" --no-headers 2>/dev/null | wc -l | xargs)
-
+        
         if [ "$ready_pods" -eq "$total_pods" ] && [ "$total_pods" -gt 0 ]; then
             break
         fi
-
+        
         if [ $attempt -eq 1 ]; then
             msg_info "Waiting for pods to be ready..."
         fi
-
+        
         echo -n "."
         sleep 10
         attempt=$((attempt + 1))
     done
     echo ""
-
+    
     if [ $attempt -gt $max_attempts ]; then
         msg_warn "Timeout waiting for all pods to be ready"
     else
         msg_success "All pods are ready ($ready_pods/$total_pods)"
     fi
-
+    
     # Show pod status
     echo ""
     kubectl get pods -n "$namespace" 2>/dev/null | grep -v "temporal" | head -11
@@ -2058,25 +2141,25 @@ run_mysql_init_prerequisites() {
 # Run database migrations from NEW version's scripts
 run_database_migrations() {
     log_silent "Running database migrations from new version..."
-
+    
     # Source the NEW version's sql-migration-manager.sh
     local migration_script="${NEW_DIR}/scripts/sql-migration-manager.sh"
-
+    
     if [[ ! -f "$migration_script" ]]; then
         log_silent "Migration script not found, skipping database migrations"
         return 0
     fi
-
+    
     # Export DEPLOYMENT_TYPE for migration script
     export DEPLOYMENT_TYPE
-
+    
     # Source the migration script (which sources setup-utils.sh for print_* functions)
     # shellcheck disable=SC1090
     source "$migration_script"
-
+    
     # Update SQL_MIGRATION_PLATFORM_DIR to point to NEW installation
     SQL_MIGRATION_PLATFORM_DIR="$NEW_DIR"
-
+    
     # Run migrations (stdout/stderr → LOG_FILE; terminal stays quiet)
     if run_upgrade_migrations >> "$LOG_FILE" 2>&1; then
         log_silent "Database migrations completed"
@@ -2084,7 +2167,7 @@ run_database_migrations() {
         msg_error "Database migrations failed"
         return 1
     fi
-
+    
     return 0
 }
 
@@ -2136,6 +2219,8 @@ print_kubernetes_success() {
     echo -e "Cleanup:  ${YELLOW}rm -rf ${OLD_DIR}${NC}  (after verifying new version)"
     echo ""
     echo -e "${YELLOW}Note: rollback is not supported after a successful upgrade.${NC}"
+    _upgrade_backup_was_taken && \
+        echo -e "${YELLOW}The pre-upgrade backup can only be restored with the previous release's restore.sh; keep ${OLD_DIR} while you may need it.${NC}"
     echo ""
 }
 
@@ -2162,6 +2247,8 @@ print_success() {
     echo -e "Cleanup:  ${YELLOW}rm -rf ${OLD_DIR}${NC}  (after verifying new version)"
     echo ""
     echo -e "${YELLOW}Note: rollback is not supported after a successful upgrade.${NC}"
+    _upgrade_backup_was_taken && \
+        echo -e "${YELLOW}The pre-upgrade backup can only be restored with the previous release's restore.sh; keep ${OLD_DIR} while you may need it.${NC}"
     echo ""
 }
 
@@ -2250,6 +2337,9 @@ main() {
     # Restore point while the old stack is still up (indexing already confirmed
     # quiet above, so the index-data snapshot is stable). After the license
     # guard, so a refused upgrade never waits for one.
+    # The old install's own scripts (its backup.sh first) read the install
+    # folder's .env-bitoarch; point it at the live config before they run.
+    _relink_install_env "$OLD_DIR"
     ( create_pre_upgrade_backup ) || { rm -rf "$NEW_DIR"; exit 1; }
 
     # Configure and deploy

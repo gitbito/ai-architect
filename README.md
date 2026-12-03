@@ -12,7 +12,7 @@
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
+[![License: Proprietary][license-shield]][license-url]
 
 <!-- PROJECT LOGO -->
 <br />
@@ -65,19 +65,22 @@
       <a href="#7-insights">Insights</a>
     </li>
     <li>
-      <a href="#8-configuring-ai-architect-for-bito-ai-code-review-agent">Configuring AI Architect for Bito AI Code Review Agent</a>
+      <a href="#8-plugins">Plugins</a>
     </li>
     <li>
-      <a href="#9-command-reference">Command reference</a>
+      <a href="#9-configuring-ai-architect-for-bito-ai-code-review-agent">Configuring AI Architect for Bito AI Code Review Agent</a>
     </li>
     <li>
-      <a href="#10-troubleshooting-guide">Troubleshooting guide</a>
+      <a href="#10-command-reference">Command reference</a>
     </li>
     <li>
-      <a href="#11-upgrading-ai-architect">Upgrading AI Architect</a>
+      <a href="#11-troubleshooting-guide">Troubleshooting guide</a>
     </li>
     <li>
-      <a href="#12-support--contact">Support & contact</a>
+      <a href="#12-upgrading-ai-architect">Upgrading AI Architect</a>
+    </li>
+    <li>
+      <a href="#13-support--contact">Support & contact</a>
     </li>
   </ol>
 </details>
@@ -182,12 +185,13 @@ If you're running Windows, Windows Subsystem for Linux 2 (WSL2) must be installe
 
 ### **Supported deployment modes**
 
-AI Architect supports two deployment modes. Choose the option that fits your infrastructure:
+AI Architect supports three deployment modes. Choose the option that fits your infrastructure:
 
 | Mode | Use case | Requirements |
 |------|----------|--------------|
 | **Docker (Compose)** | Single-host deployments, evaluation, smaller teams | Docker Engine and Docker Compose. [Install Docker Desktop](https://docs.docker.com/compose/install) — includes both. |
 | **Kubernetes (Helm)** | Production deployments requiring high availability and horizontal scaling | A pre-configured Kubernetes cluster on your infrastructure. For testing in a single laptop or local machine, create a local cluster using KIND (Kubernetes in Docker) — see the [Kubernetes Deployment Guide](https://github.com/gitbito/ai-architect/blob/main/docs/KUBERNETES_DEPLOYMENT.md). |
+| **Kubernetes (Kustomize)** | Enterprise and regulated environments that review manifests, use GitOps, or run on Amazon EKS without the install script | An Amazon EKS cluster, kubectl 1.31 or later (Kustomize v5.1.0 or later) and `yq` v4; release 1.10.22 or later. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md), which also says where to [download the package](docs/KUSTOMIZE_EKS_DEPLOYMENT.md#download-the-package). |
 
 ---
 
@@ -220,6 +224,20 @@ Required for self-managed AI Architect deployments. You configure **one** LLM pr
 - **Local OpenAI-compatible** — Connect AI Architect to your own OpenAI-compatible `/v1` endpoint, such as vLLM, Ollama, LM Studio, LocalAI, TGI, or llama.cpp, so inference stays within your network. Provide the base URL including `/v1` (for example, `https://llm.internal:8000/v1`) and the exact model name served by your endpoint — recommended model: **`claude-haiku-4.5`**. API token is optional; if required, it is sent as a Bearer token, and can be left blank for keyless local servers. The endpoint must be reachable from the AI Architect containers, so provide a resolvable DNS hostname (private-network or VPN-resolvable) rather than `localhost`, `127.0.0.1`, or `0.0.0.0`, which are not reachable from inside the containers.
 
 To use Bito-hosted LLM instead (no LLM keys required from you), contact **[support@bito.ai](mailto:support@bito.ai)** about the [Bito Enterprise Plan](https://bito.ai/pricing/).
+
+### **License (Kustomize deployments)**
+
+A Kustomize install gets its license key in one of three ways, set in the overlay before the first apply:
+
+| Your environment | Setup | Settings |
+|------------------|-------|----------|
+| The cluster reaches Bito | **Online** (default) | Nothing to set. The license is fetched with your Bito API key |
+| No connection to Bito; a [Bito License Server](https://github.com/gitbito/bito-license-kustomize) holds your license | **License server** | `BITO_CONNECTIVITY=offline`, `BITO_LICENSE_SERVER_URL`, `BITO_WORKSPACE_ID` |
+| No connection to Bito and no license server | **Offline key** | `BITO_CONNECTIVITY=offline`, then add the key Bito issues as `bito-license-key` |
+
+Your Bito workspace ID is under **Advanced settings** after you sign in to [alpha.bito.ai](https://alpha.bito.ai/home/advance-settings).
+
+> **Note:** The Bito License Server can also serve Bito AI Code Review Agent ([CodeReviewAgent-Kustomize](https://github.com/gitbito/CodeReviewAgent-Kustomize)). Both products must use the same Bito workspace ID. See the [Kustomize EKS Deployment Guide](docs/KUSTOMIZE_EKS_DEPLOYMENT.md) for each setup.
 
 ---
 
@@ -263,7 +281,7 @@ The installation script will:
 The setup script will guide you through configuring AI Architect with your Git provider and LLM credentials. The process is interactive and will prompt you for the necessary information step by step.
 
 #### You'll need to provide the following details when prompted:
-> Refer to the [Prerequisites section](#2-prerequisites) for details on how to obtain these.
+> Refer to the [Installation requirements](#2-installation-requirements) for details on how to obtain these.
 - **Deployment type** - Choose between **Docker** or **Kubernetes** based on your infrastructure requirements
 - **Bito API Key** (required) - Your Bito authentication key
 - **Git provider** (required) - Choose your Git provider (GitHub, GitLab, BitBucket or Azure DevOps)
@@ -778,7 +796,7 @@ Quick reference to CLI commands for managing Bito's AI Architect.
 | `bitoarch mcp-tools` | List available MCP tools | `bitoarch mcp-tools --details` |
 | `bitoarch mcp-capabilities` | Show MCP server capabilities | `bitoarch mcp-capabilities --output caps.json` |
 | `bitoarch mcp-info` | Show MCP configuration | Display URL and token info |
-| `bitoarch mcp-tool-info <name>` | Show details for one MCP tool. For example, `bitoarch mcp-tool-info search_code` |
+| `bitoarch mcp-tool-info <name>` | Show details for one MCP tool | `bitoarch mcp-tool-info search_code` |
 
 ### SSO management
 
@@ -884,8 +902,6 @@ bitoarch update
 
 ## 12. Upgrading AI Architect
 
-[](#overview)
-
 Upgrade your AI Architect installation to the latest version while preserving your data and configuration.
 The upgrade process:
 *   Automatically detects your current version
@@ -915,8 +931,6 @@ bitoarch upgrade --version=1.8.0    # specific version
 * * *
 
 ### Option 2: Upgrade from external location
-
-[](#option-3-upgrade-from-external-location)
 
 If you need to run the upgrade from outside your installation directory (useful for **version 1.0.0**), use the `--old-path` parameter:
 
@@ -995,5 +1009,5 @@ Feel free to reach out to us via email at: **[support@bito.ai](mailto:support@bi
 [stars-url]: https://github.com/gitbito/ai-architect/stargazers
 [issues-shield]: https://img.shields.io/github/issues/gitbito/ai-architect.svg?style=for-the-badge
 [issues-url]: https://github.com/gitbito/ai-architect/issues
-[license-shield]: https://img.shields.io/github/license/gitbito/ai-architect.svg?style=for-the-badge
-[license-url]: https://github.com/gitbito/ai-architect?tab=MIT-1-ov-file#readme
+[license-shield]: https://img.shields.io/badge/license-proprietary-red.svg?style=for-the-badge
+[license-url]: https://github.com/gitbito/ai-architect/blob/main/LICENSE.md
