@@ -136,7 +136,7 @@ git:
 #   # Google Vertex AI (service-account mode; key + project + region required)
 #   vertex_service_account_key_json: ""       # absolute path to your GCP service-account JSON file (auto base64-encoded)
 #   vertex_project: ""                        # GCP project ID
-#   vertex_region: ""                         # e.g. us-east5 (region must serve your model)
+#   vertex_region: ""                         # e.g. global (Claude 5.5 models need global, us or eu; regional endpoints such as us-east5 return 404)
 #   vertex_model: ""                          # optional; leave blank to use the workspace default model
 #
 #   # Azure AI (both required)
@@ -160,7 +160,7 @@ git:
 #   # At setup the installer verifies the server with GET <base_url>/models.
 #   localopenai_base_url: ""                  # required; include the /v1 path and use a DNS hostname reachable from the AI Architect containers (private-network or VPN-resolvable), e.g. https://llm.internal:8000/v1; not localhost/127.0.0.1/0.0.0.0
 #   localopenai_api_key: ""                   # optional; leave blank for keyless servers; sent as a Bearer token when set
-#   localopenai_model: ""                     # required; must exactly match a model ID your server serves. Recommended: claude-haiku-4.5 (works best with AI Architect)
+#   localopenai_model: ""                     # required; must exactly match a model ID your server serves. Recommended: claude-haiku-5.5 (works best with AI Architect)
 #   localopenai_connector_type: ""            # optional; set "copilot-bridge" if using Copilot Bridge, else leave blank
 #
 #   # Per-component default model overrides (optional). Each is applied to the
